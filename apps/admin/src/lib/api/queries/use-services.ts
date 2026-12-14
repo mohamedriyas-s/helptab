@@ -9,10 +9,26 @@ export function useServices(categoryId?: string) {
   return useQuery({
     queryKey: ['services', 'list', categoryId],
     queryFn: async () => {
-      const { data } = await apiClient.get<{ data: { items: SubService[] } }>(endpoints.catalog.services, {
-        params: categoryId ? { categoryId } : undefined,
-      });
-      return data.data.items;
+      const items: SubService[] = [];
+      let page = 1;
+      let hasNextPage = true;
+
+      while (hasNextPage) {
+        const { data } = await apiClient.get<{
+          data: { items: SubService[]; meta?: { hasNextPage?: boolean } };
+        }>(endpoints.catalog.services, {
+          params: {
+            ...(categoryId ? { categoryId } : {}),
+            page,
+            limit: 100,
+          },
+        });
+        items.push(...data.data.items);
+        hasNextPage = Boolean(data.data.meta?.hasNextPage);
+        page += 1;
+      }
+
+      return items;
     },
   });
 }
