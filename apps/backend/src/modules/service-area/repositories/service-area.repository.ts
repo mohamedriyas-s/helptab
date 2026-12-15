@@ -42,6 +42,16 @@ export class ServiceAreaRepository {
           _count: {
             select: { technicians: true },
           },
+          ...(!publicOnly
+            ? {
+                subServiceAreas: {
+                  select: {
+                    subServiceId: true,
+                    systemActive: true,
+                  },
+                },
+              }
+            : {}),
         },
       }),
       this.prisma.serviceArea.count({ where }),

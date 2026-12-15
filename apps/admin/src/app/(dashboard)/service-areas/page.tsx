@@ -61,10 +61,12 @@ function AreaDialog({ open, onClose, editArea }: { open: boolean; onClose: () =>
     if (editArea) {
       updateMutation.mutate({ id: editArea.id, name: values.name, isActive: values.isActive, subServiceIds }, {
         onSuccess: () => { toast.success('Service area updated'); onClose(); },
+        onError: () => toast.error('Failed to update service area'),
       });
     } else {
       createMutation.mutate(payload, {
         onSuccess: () => { toast.success('Service area created'); onClose(); },
+        onError: () => toast.error('Failed to create service area'),
       });
     }
   };

@@ -32,26 +32,35 @@ export class ServiceAreaCacheService {
 
   async invalidate(): Promise<void> {
     try {
-      const client = this.redisService.getClient();
-      const keys: string[] = [];
-      let cursor = '0';
-
-      do {
-        const [nextCursor, batch] = await client.scan(
-          cursor,
-          'MATCH',
-          `${CACHE_PREFIX}:*`,
-          'COUNT',
-          100,
-        );
-        cursor = nextCursor;
-        keys.push(...batch);
-      } while (cursor !== '0');
-
-      await Promise.all(keys.map((key) => client.del(key)));
+      await Promise.race([
+        this.invalidateKeys(),
+        new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error('Redis cache invalidation timed out')), 3000),
+        ),
+      ]);
     } catch (error) {
       this.logger.warn(`Service area cache invalidation failed: ${(error as Error).message}`);
     }
+  }
+
+  private async invalidateKeys(): Promise<void> {
+    const client = this.redisService.getClient();
+    const keys: string[] = [];
+    let cursor = '0';
+
+    do {
+      const [nextCursor, batch] = await client.scan(
+        cursor,
+        'MATCH',
+        `${CACHE_PREFIX}:*`,
+        'COUNT',
+        100,
+      );
+      cursor = nextCursor;
+      keys.push(...batch);
+    } while (cursor !== '0');
+
+    await Promise.all(keys.map((key) => client.del(key)));
   }
 
   @OnEvent('technician.availability_changed')
