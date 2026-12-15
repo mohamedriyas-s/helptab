@@ -8,7 +8,14 @@ class HomeRemoteDataSource {
 
   /// GET /categories
   Future<List<dynamic>> getCategories() async {
-    final response = await _dio.get(ApiEndpoints.categories);
+    final response = await _dio.get(
+      ApiEndpoints.categories,
+      queryParameters: const {
+        'limit': 100,
+        'sortBy': 'sortOrder',
+        'sortOrder': 'asc',
+      },
+    );
     return _extractList(response.data);
   }
 
@@ -18,6 +25,9 @@ class HomeRemoteDataSource {
       ApiEndpoints.services,
       queryParameters: {
         'categoryId': categoryId,
+        'limit': 100,
+        'sortBy': 'sortOrder',
+        'sortOrder': 'asc',
         if (pincode != null) 'pincode': pincode,
       },
     );

@@ -5,6 +5,9 @@ import { IsBoolean, IsOptional, IsString, MaxLength } from 'class-validator';
 import { PaginationDto } from '../../../common/dto/pagination.dto';
 
 export class CategoryQueryDto extends PaginationDto {
+  override limit?: number = 100;
+  override sortBy?: string = 'sortOrder';
+  override sortOrder?: 'asc' | 'desc' = 'asc';
   @ApiPropertyOptional({ example: true })
   @IsOptional()
   @Type(() => Boolean)
@@ -34,6 +37,9 @@ export class CategoryQueryDto extends PaginationDto {
 }
 
 export class ServiceQueryDto extends PaginationDto {
+  override limit?: number = 100;
+  override sortBy?: string = 'sortOrder';
+  override sortOrder?: 'asc' | 'desc' = 'asc';
   @ApiPropertyOptional({ example: 'category-uuid' })
   @IsOptional()
   @IsString()
