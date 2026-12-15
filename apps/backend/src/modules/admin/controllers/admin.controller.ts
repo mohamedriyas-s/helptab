@@ -196,7 +196,7 @@ export class AdminController {
   @Post('bookings')
   @ApiOperation({ summary: 'Admin creates a booking on behalf of a customer' })
   async createBooking(@Body() dto: AdminCreateBookingDto, @Req() req: any) {
-    const adminUserId = req.user?.id ?? 'system';
+    const adminUserId = req.user?.userId ?? req.user?.id;
     return this.adminService.createAdminBooking({ ...dto, adminUserId });
   }
 
@@ -208,7 +208,7 @@ export class AdminController {
     @Body() dto: AdminCancelBookingDto, // we can reuse or create a specific delete dto later
     @Req() req: any,
   ) {
-    const adminUserId = req.user?.id ?? 'system';
+    const adminUserId = req.user?.userId ?? req.user?.id;
     return this.adminService.softDeleteBooking(id, dto.reason, adminUserId);
   }
 
@@ -220,7 +220,7 @@ export class AdminController {
     @Body() dto: AdminCancelBookingDto,
     @Req() req: any,
   ) {
-    const adminUserId = req.user?.id ?? 'system';
+    const adminUserId = req.user?.userId ?? req.user?.id;
     return this.adminService.cancelBooking(id, dto.reason, adminUserId);
   }
 
@@ -235,7 +235,7 @@ export class AdminController {
   @Post('pricing')
   @ApiOperation({ summary: 'Create pricing rule' })
   async createPricingRule(@Body() dto: CreatePricingRuleDto, @Req() req: any) {
-    const adminUserId = req.user?.id ?? 'system';
+    const adminUserId = req.user?.userId ?? req.user?.id;
     return this.adminService.createPricingRule(dto, adminUserId);
   }
 
@@ -247,7 +247,7 @@ export class AdminController {
     @Body() dto: UpdatePricingRuleDto,
     @Req() req: any,
   ) {
-    const adminUserId = req.user?.id ?? 'system';
+    const adminUserId = req.user?.userId ?? req.user?.id;
     return this.adminService.updatePricingRule(id, dto, adminUserId);
   }
 
@@ -269,7 +269,7 @@ export class AdminController {
   @Post('coupons')
   @ApiOperation({ summary: 'Create coupon' })
   async createCoupon(@Body() dto: CreateCouponDto, @Req() req: any) {
-    const adminUserId = req.user?.id ?? 'system';
+    const adminUserId = req.user?.userId ?? req.user?.id;
     return this.adminService.createCoupon(dto, adminUserId);
   }
 
