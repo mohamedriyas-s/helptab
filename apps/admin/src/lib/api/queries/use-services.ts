@@ -61,6 +61,7 @@ export function useCreateService() {
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['services'] });
+      qc.invalidateQueries({ queryKey: ['categories'] });
     },
   });
 }
@@ -74,6 +75,7 @@ export function useUpdateService() {
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['services'] });
+      qc.invalidateQueries({ queryKey: ['categories'] });
     },
   });
 }
@@ -87,6 +89,7 @@ export function useUpdatePricing() {
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['services'] });
+      qc.invalidateQueries({ queryKey: ['categories'] });
     },
   });
 }
@@ -100,6 +103,7 @@ export function useDeleteService() {
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['services'] });
+      qc.invalidateQueries({ queryKey: ['categories'] });
     },
   });
 }

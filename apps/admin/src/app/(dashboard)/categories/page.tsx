@@ -9,8 +9,9 @@ import { toast } from 'sonner';
 
 import { useCategories, useCreateCategory, useUpdateCategory, useDeleteCategory, useCategory } from '@/lib/api/queries/use-categories';
 import type { Category } from '@/lib/types';
-import { formatDate } from '@/lib/utils';
+import { formatCurrency, formatDate } from '@/lib/utils';
 import { Badge, Button, Dialog, Input, Skeleton } from '@/components/ui';
+import { ServiceDialog } from '@/components/catalog/service-dialog';
 
 const categorySchema = z.object({
   name: z.string().min(2, 'Name must be at least 2 characters'),
@@ -25,13 +26,17 @@ function CategoryDialog({
   open,
   onClose,
   editCategoryId,
+  onAddSubcategory,
+  onEditSubcategory,
 }: {
   open: boolean;
   onClose: () => void;
   editCategoryId?: string | null;
+  onAddSubcategory: (categoryId: string) => void;
+  onEditSubcategory: (serviceId: string) => void;
 }) {
-  const { data: categoryData, isLoading: isLoadingCategory } = useCategory(editCategoryId ?? undefined);
-  const editCategory = categoryData;
+  const { data: categoryData } = useCategory(editCategoryId ?? undefined);
+  const editCategory = editCategoryId ? categoryData : undefined;
 
   const createMutation = useCreateCategory();
   const updateMutation = useUpdateCategory();
@@ -55,7 +60,7 @@ function CategoryDialog({
     }
   }, [open, editCategory, reset]);
 
-  const onSubmit = (values: CategoryForm) => {
+  const submitCategory = (values: CategoryForm, openSubcategoryAfterCreate = false) => {
     if (editCategoryId) {
       updateMutation.mutate(
         { id: editCategoryId, ...values, iconUrl: values.iconUrl || undefined },
@@ -68,7 +73,14 @@ function CategoryDialog({
       createMutation.mutate(
         { ...values, iconUrl: values.iconUrl || undefined },
         {
-          onSuccess: () => { toast.success('Category created'); onClose(); },
+          onSuccess: (res: any) => {
+            toast.success('Category created');
+            const createdId = res?.data?.id ?? res?.id;
+            onClose();
+            if (openSubcategoryAfterCreate && createdId) {
+              onAddSubcategory(createdId);
+            }
+          },
           onError: () => toast.error('Failed to create category'),
         },
       );
@@ -79,7 +91,7 @@ function CategoryDialog({
 
   return (
     <Dialog open={open} onClose={onClose} title={editCategory ? 'Edit Category' : 'New Category'}>
-      <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+      <form onSubmit={handleSubmit((v) => submitCategory(v, false))} className="space-y-4">
         <Input label="Name" placeholder="e.g. Electrical" error={errors.name?.message} {...register('name')} />
         <Input label="Icon URL" placeholder="https://..." error={errors.iconUrl?.message} {...register('iconUrl')} />
         <Input label="Sort Order" type="number" error={errors.sortOrder?.message} {...register('sortOrder')} />
@@ -87,8 +99,68 @@ function CategoryDialog({
           <input type="checkbox" id="isActive" {...register('isActive')} className="rounded" />
           <label htmlFor="isActive" className="text-sm font-medium text-[#374151]">Active</label>
         </div>
+
+        {editCategoryId && (
+          <div className="border-t border-[#E5E7EB] pt-3">
+            <div className="mb-2 flex items-center justify-between">
+              <span className="text-sm font-medium text-[#374151]">
+                Subcategories ({editCategory?.subServices?.length ?? 0})
+              </span>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                leftIcon={<Plus className="h-3.5 w-3.5" />}
+                onClick={() => onAddSubcategory(editCategoryId)}
+              >
+                Add Subcategory
+              </Button>
+            </div>
+            <div className="max-h-44 overflow-y-auto rounded-lg border border-[#E5E7EB] bg-[#F8F8F7] divide-y divide-[#E5E7EB]">
+              {(editCategory?.subServices?.length ?? 0) === 0 ? (
+                <p className="p-3 text-xs text-[#6B7280]">No subcategories yet. Click Add Subcategory to create one.</p>
+              ) : (
+                editCategory?.subServices?.map((sub) => (
+                  <div key={sub.id} className="flex items-center justify-between px-3 py-2 text-sm">
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate font-medium text-[#111827]">{sub.name}</p>
+                      <p className="text-xs text-[#6B7280]">
+                        {formatCurrency(sub.basePrice)} · {sub.estimatedDurationMins} min
+                      </p>
+                    </div>
+                    <div className="ml-2 flex items-center gap-1.5">
+                      <Badge variant={sub.isActive ? 'success' : 'neutral'}>
+                        {sub.isActive ? 'Active' : 'Inactive'}
+                      </Badge>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="h-7 w-7"
+                        onClick={() => onEditSubcategory(sub.id)}
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </Button>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        )}
+
         <div className="flex justify-end gap-2 pt-2">
           <Button type="button" variant="secondary" onClick={onClose}>Cancel</Button>
+          {!editCategoryId && (
+            <Button
+              type="button"
+              variant="secondary"
+              loading={isLoading}
+              onClick={handleSubmit((v) => submitCategory(v, true))}
+            >
+              Create & Add Subcategory
+            </Button>
+          )}
           <Button type="submit" loading={isLoading}>{editCategory ? 'Save Changes' : 'Create Category'}</Button>
         </div>
       </form>
@@ -102,9 +174,22 @@ export default function CategoriesPage() {
   const [dialogOpen, setDialogOpen] = React.useState(false);
   const [editCategoryId, setEditCategoryId] = React.useState<string | null>(null);
   const [deleteConfirm, setDeleteConfirm] = React.useState<Category | null>(null);
+  const [serviceDialogOpen, setServiceDialogOpen] = React.useState(false);
+  const [serviceCategoryId, setServiceCategoryId] = React.useState<string | null>(null);
+  const [editServiceId, setEditServiceId] = React.useState<string | null>(null);
 
   const openCreate = () => { setEditCategoryId(null); setDialogOpen(true); };
   const openEdit = (cat: Category) => { setEditCategoryId(cat.id); setDialogOpen(true); };
+  const openAddSubcategory = (categoryId: string) => {
+    setEditServiceId(null);
+    setServiceCategoryId(categoryId);
+    setServiceDialogOpen(true);
+  };
+  const openEditSubcategory = (serviceId: string) => {
+    setServiceCategoryId(null);
+    setEditServiceId(serviceId);
+    setServiceDialogOpen(true);
+  };
 
   return (
     <div className="space-y-4 fade-in">
@@ -135,7 +220,9 @@ export default function CategoriesPage() {
                   )}
                   <div>
                     <p className="font-semibold text-[#111827]">{cat.name}</p>
-                    <p className="text-xs text-[#9CA3AF]">Order: {cat.sortOrder}</p>
+                    <p className="text-xs text-[#9CA3AF]">
+                      Order: {cat.sortOrder} · {cat.subServices?.length ?? 0} subcategories
+                    </p>
                   </div>
                 </div>
                 <Badge variant={cat.isActive ? 'success' : 'neutral'}>
@@ -144,7 +231,16 @@ export default function CategoriesPage() {
               </div>
               <div className="mt-3 flex items-center justify-between border-t border-[#F3F4F6] pt-3">
                 <span className="text-xs text-[#9CA3AF]">Created {formatDate(cat.createdAt)}</span>
-                <div className="flex gap-1">
+                <div className="flex items-center gap-1">
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    className="h-7 px-2 text-xs"
+                    leftIcon={<Plus className="h-3 w-3" />}
+                    onClick={() => openAddSubcategory(cat.id)}
+                  >
+                    Subcategory
+                  </Button>
                   <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => openEdit(cat)}>
                     <Pencil className="h-3.5 w-3.5" />
                   </Button>
@@ -167,6 +263,15 @@ export default function CategoriesPage() {
         open={dialogOpen}
         onClose={() => setDialogOpen(false)}
         editCategoryId={editCategoryId}
+        onAddSubcategory={openAddSubcategory}
+        onEditSubcategory={openEditSubcategory}
+      />
+
+      <ServiceDialog
+        open={serviceDialogOpen}
+        onClose={() => setServiceDialogOpen(false)}
+        editServiceId={editServiceId}
+        defaultCategoryId={serviceCategoryId}
       />
 
       {/* Delete confirmation */}
