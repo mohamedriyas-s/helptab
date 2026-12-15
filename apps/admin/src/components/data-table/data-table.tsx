@@ -4,6 +4,7 @@ import * as React from 'react';
 import {
   type ColumnDef,
   type ColumnFiltersState,
+  type PaginationState,
   type SortingState,
   type VisibilityState,
   flexRender,
@@ -147,6 +148,11 @@ export function DataTable<TData>({
   const [columnVisibility, setColumnVisibility] = React.useState<VisibilityState>({});
   const [globalFilter, setGlobalFilter] = React.useState('');
   const [colVisOpen, setColVisOpen] = React.useState(false);
+  const isServerPaginated = !!onPageChange;
+  const [clientPagination, setClientPagination] = React.useState<PaginationState>({
+    pageIndex: 0,
+    pageSize,
+  });
 
   const table = useReactTable({
     data,
@@ -160,10 +166,21 @@ export function DataTable<TData>({
     onColumnVisibilityChange: setColumnVisibility,
     onGlobalFilterChange: setGlobalFilter,
     globalFilterFn: 'includesString',
-    state: { sorting, columnFilters, columnVisibility, globalFilter },
-    manualPagination: !!onPageChange,
-    pageCount,
+    ...(!isServerPaginated ? { onPaginationChange: setClientPagination } : {}),
+    state: {
+      sorting,
+      columnFilters,
+      columnVisibility,
+      globalFilter,
+      ...(!isServerPaginated ? { pagination: clientPagination } : {}),
+    },
+    manualPagination: isServerPaginated,
+    ...(isServerPaginated ? { pageCount } : {}),
   });
+
+  const currentPage = isServerPaginated ? page : table.getState().pagination.pageIndex + 1;
+  const currentPageSize = isServerPaginated ? pageSize : table.getState().pagination.pageSize;
+  const currentPageCount = isServerPaginated ? pageCount : Math.max(1, table.getPageCount());
 
   return (
     <div className="flex flex-col gap-3">
@@ -264,13 +281,20 @@ export function DataTable<TData>({
       </div>
 
       {/* Pagination */}
-      {(onPageChange || !loading) && (
+      {(isServerPaginated || !loading) && (
         <div className="flex items-center justify-between px-1">
           <div className="flex items-center gap-2">
             <span className="text-xs text-[#9CA3AF]">Rows per page</span>
             <select
-              value={pageSize}
-              onChange={(e) => onPageSizeChange?.(Number(e.target.value))}
+              value={currentPageSize}
+              onChange={(e) => {
+                const nextSize = Number(e.target.value);
+                if (isServerPaginated) {
+                  onPageSizeChange?.(nextSize);
+                } else {
+                  table.setPageSize(nextSize);
+                }
+              }}
               className="h-7 rounded border border-[#E5E7EB] bg-white px-2 text-xs text-[#374151] focus:outline-none"
             >
               {[10, 20, 50, 100].map((size) => (
@@ -280,18 +304,46 @@ export function DataTable<TData>({
           </div>
           <div className="flex items-center gap-1">
             <span className="mr-2 text-xs text-[#9CA3AF]">
-              Page {page} of {pageCount}
+              Page {currentPage} of {currentPageCount}
             </span>
-            <Button variant="ghost" size="icon" onClick={() => onPageChange?.(1)} disabled={page <= 1} className="h-7 w-7">
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => (isServerPaginated ? onPageChange?.(1) : table.setPageIndex(0))}
+              disabled={currentPage <= 1}
+              className="h-7 w-7"
+            >
               <ChevronsLeft className="h-3.5 w-3.5" />
             </Button>
-            <Button variant="ghost" size="icon" onClick={() => onPageChange?.(page - 1)} disabled={page <= 1} className="h-7 w-7">
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => (isServerPaginated ? onPageChange?.(currentPage - 1) : table.previousPage())}
+              disabled={currentPage <= 1}
+              className="h-7 w-7"
+            >
               <ChevronLeft className="h-3.5 w-3.5" />
             </Button>
-            <Button variant="ghost" size="icon" onClick={() => onPageChange?.(page + 1)} disabled={page >= pageCount} className="h-7 w-7">
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => (isServerPaginated ? onPageChange?.(currentPage + 1) : table.nextPage())}
+              disabled={currentPage >= currentPageCount}
+              className="h-7 w-7"
+            >
               <ChevronRight className="h-3.5 w-3.5" />
             </Button>
-            <Button variant="ghost" size="icon" onClick={() => onPageChange?.(pageCount)} disabled={page >= pageCount} className="h-7 w-7">
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() =>
+                isServerPaginated
+                  ? onPageChange?.(currentPageCount)
+                  : table.setPageIndex(currentPageCount - 1)
+              }
+              disabled={currentPage >= currentPageCount}
+              className="h-7 w-7"
+            >
               <ChevronsRight className="h-3.5 w-3.5" />
             </Button>
           </div>
