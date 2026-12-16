@@ -1,9 +1,8 @@
 import 'dart:async';
-import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/onboarding_repository.dart';
 import '../../profile/data/profile_repository.dart';
-import '../../../core/error/failures.dart';
+import '../../../core/error/error_message.dart';
 import '../../../core/services/location_service.dart';
 import 'package:geocoding/geocoding.dart' as geo;
 
@@ -21,6 +20,8 @@ final catalogServicesProvider =
       .fetchServices(categoryId: categoryId);
 });
 
+final _indianPincodeRegex = RegExp(r'^[1-9]\d{5}$');
+
 // ── Location Auto-Detect ─────────────────────────────────────────
 final locationAutoDetectProvider = FutureProvider.autoDispose<Map<String, String>?>((ref) async {
   final locService = ref.read(locationServiceProvider);
@@ -31,10 +32,19 @@ final locationAutoDetectProvider = FutureProvider.autoDispose<Map<String, String
     final placemarks = await geo.Geocoding().placemarkFromCoordinates(position.latitude, position.longitude);
     if (placemarks.isNotEmpty) {
       final p = placemarks.first;
-      if (p.postalCode != null && p.postalCode!.isNotEmpty) {
+      final pincode = (p.postalCode ?? '').replaceAll(RegExp(r'\s+'), '').trim();
+      if (_indianPincodeRegex.hasMatch(pincode)) {
+        final areaName = [
+          p.locality,
+          p.subLocality,
+          p.subAdministrativeArea,
+          p.administrativeArea,
+        ]
+            .map((s) => (s ?? '').trim())
+            .firstWhere((s) => s.length >= 2, orElse: () => 'Detected Location');
         return {
-          'name': p.locality ?? p.subLocality ?? p.administrativeArea ?? 'Detected Location',
-          'pincode': p.postalCode!,
+          'name': areaName,
+          'pincode': pincode,
         };
       }
     }
@@ -51,6 +61,8 @@ class SetupWizardState {
   final String? selectedCategoryId;
   final List<String> selectedSubServiceIds;
   final List<Map<String, String>> customAreas;
+  final String pendingAreaName;
+  final String pendingAreaPincode;
   final bool isSubmitting;
   final String? error;
 
@@ -62,6 +74,8 @@ class SetupWizardState {
     this.selectedCategoryId,
     this.selectedSubServiceIds = const [],
     this.customAreas = const [],
+    this.pendingAreaName = '',
+    this.pendingAreaPincode = '',
     this.isSubmitting = false,
     this.error,
   });
@@ -74,6 +88,8 @@ class SetupWizardState {
     String? selectedCategoryId,
     List<String>? selectedSubServiceIds,
     List<Map<String, String>>? customAreas,
+    String? pendingAreaName,
+    String? pendingAreaPincode,
     bool? isSubmitting,
     String? error,
   }) {
@@ -86,6 +102,8 @@ class SetupWizardState {
       selectedSubServiceIds:
           selectedSubServiceIds ?? this.selectedSubServiceIds,
       customAreas: customAreas ?? this.customAreas,
+      pendingAreaName: pendingAreaName ?? this.pendingAreaName,
+      pendingAreaPincode: pendingAreaPincode ?? this.pendingAreaPincode,
       isSubmitting: isSubmitting ?? this.isSubmitting,
       error: error,
     );
@@ -128,12 +146,46 @@ class SetupWizardNotifier extends Notifier<SetupWizardState> {
     state = state.copyWith(selectedSubServiceIds: current, error: null);
   }
 
-  void addCustomArea(String name, String pincode) {
-    final current = List<Map<String, String>>.from(state.customAreas);
-    if (!current.any((a) => a['pincode'] == pincode)) {
-      current.add({'name': name, 'pincode': pincode});
+  void setPendingArea({String? name, String? pincode}) {
+    state = state.copyWith(
+      pendingAreaName: name ?? state.pendingAreaName,
+      pendingAreaPincode: pincode ?? state.pendingAreaPincode,
+      error: null,
+    );
+  }
+
+  String? _validateArea(String name, String pincode) {
+    final cleanName = name.trim();
+    final cleanPincode = pincode.replaceAll(RegExp(r'\s+'), '').trim();
+    if (cleanName.length < 2) {
+      return 'Please enter a valid area or city name (at least 2 characters)';
     }
-    state = state.copyWith(customAreas: current, error: null);
+    if (!_indianPincodeRegex.hasMatch(cleanPincode)) {
+      return 'Please enter a valid 6-digit Indian pincode';
+    }
+    return null;
+  }
+
+  bool addCustomArea(String name, String pincode) {
+    final cleanName = name.trim();
+    final cleanPincode = pincode.replaceAll(RegExp(r'\s+'), '').trim();
+    final validationError = _validateArea(cleanName, cleanPincode);
+    if (validationError != null) {
+      state = state.copyWith(error: validationError);
+      return false;
+    }
+
+    final current = List<Map<String, String>>.from(state.customAreas);
+    if (!current.any((a) => a['pincode'] == cleanPincode)) {
+      current.add({'name': cleanName, 'pincode': cleanPincode});
+    }
+    state = state.copyWith(
+      customAreas: current,
+      pendingAreaName: '',
+      pendingAreaPincode: '',
+      error: null,
+    );
+    return true;
   }
 
   void removeCustomArea(String pincode) {
@@ -173,10 +225,26 @@ class SetupWizardNotifier extends Notifier<SetupWizardState> {
         }
         return true;
       case 2:
+        if (state.pendingAreaName.trim().isNotEmpty ||
+            state.pendingAreaPincode.trim().isNotEmpty) {
+          if (!addCustomArea(state.pendingAreaName, state.pendingAreaPincode)) {
+            return false;
+          }
+        }
         if (state.customAreas.isEmpty) {
           state = state.copyWith(
               error: 'Please add at least one service area');
           return false;
+        }
+        for (final area in state.customAreas) {
+          final areaError = _validateArea(
+            area['name'] ?? '',
+            area['pincode'] ?? '',
+          );
+          if (areaError != null) {
+            state = state.copyWith(error: areaError);
+            return false;
+          }
         }
         return true;
       default:
@@ -209,14 +277,9 @@ class SetupWizardNotifier extends Notifier<SetupWizardState> {
 
       state = state.copyWith(isSubmitting: false);
     } catch (e) {
-      final message = e is DioException && e.error is Failure
-          ? (e.error as Failure).message
-          : (e is Failure
-                ? e.message
-                : 'Something went wrong. Please try again.');
       state = state.copyWith(
         isSubmitting: false,
-        error: message,
+        error: friendlyErrorMessage(e),
       );
       rethrow;
     }

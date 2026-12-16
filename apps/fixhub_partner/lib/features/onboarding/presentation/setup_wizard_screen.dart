@@ -605,10 +605,11 @@ class _Step3ServiceAreasState extends ConsumerState<_Step3ServiceAreas> {
   }
 
   void _addArea() {
-    final name = _nameController.text.trim();
-    final pincode = _pincodeController.text.trim();
-    if (name.isNotEmpty && pincode.isNotEmpty) {
-      ref.read(setupWizardProvider.notifier).addCustomArea(name, pincode);
+    final added = ref.read(setupWizardProvider.notifier).addCustomArea(
+          _nameController.text,
+          _pincodeController.text,
+        );
+    if (added) {
       _nameController.clear();
       _pincodeController.clear();
     }
@@ -667,7 +668,8 @@ class _Step3ServiceAreasState extends ConsumerState<_Step3ServiceAreas> {
               // Auto-add once on first load; if user deletes it, it stays deleted
               if (!_hasAutoAdded) {
                 WidgetsBinding.instance.addPostFrameCallback((_) {
-                  if (mounted && !state.customAreas.any((a) => a['pincode'] == detected['pincode'])) {
+                  if (!mounted) return;
+                  if (!state.customAreas.any((a) => a['pincode'] == detected['pincode'])) {
                     ref.read(setupWizardProvider.notifier).addCustomArea(detected['name']!, detected['pincode']!);
                   }
                   setState(() => _hasAutoAdded = true);
@@ -738,6 +740,9 @@ class _Step3ServiceAreasState extends ConsumerState<_Step3ServiceAreas> {
                     flex: 2,
                     child: TextField(
                       controller: _nameController,
+                      onChanged: (v) => ref
+                          .read(setupWizardProvider.notifier)
+                          .setPendingArea(name: v),
                       decoration: const InputDecoration(
                         hintText: 'City Name',
                         isDense: true,
@@ -751,8 +756,13 @@ class _Step3ServiceAreasState extends ConsumerState<_Step3ServiceAreas> {
                     child: TextField(
                       controller: _pincodeController,
                       keyboardType: TextInputType.number,
+                      maxLength: 6,
+                      onChanged: (v) => ref
+                          .read(setupWizardProvider.notifier)
+                          .setPendingArea(pincode: v),
                       decoration: const InputDecoration(
                         hintText: 'Pincode',
+                        counterText: '',
                         isDense: true,
                         border: OutlineInputBorder(),
                       ),
