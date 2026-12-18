@@ -104,7 +104,14 @@ final routerProvider = Provider<GoRouter>((ref) {
           final extra = state.extra as Map<String, dynamic>? ?? {};
           final email = extra['email'] as String? ?? '';
           final devOtp = extra['devOtp'] as String?;
-          return OtpScreen(email: email, devOtp: devOtp);
+          final cooldownSeconds = (extra['cooldownSeconds'] as num?)?.toInt() ?? 60;
+          final expiresInSeconds = (extra['expiresInSeconds'] as num?)?.toInt() ?? 300;
+          return OtpScreen(
+            email: email,
+            devOtp: devOtp,
+            cooldownSeconds: cooldownSeconds,
+            expiresInSeconds: expiresInSeconds,
+          );
         },
       ),
 

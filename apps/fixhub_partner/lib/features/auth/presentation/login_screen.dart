@@ -127,7 +127,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           .sendOtp(_email);
       if (!mounted) return;
       final devOtp = result['devOtp'] as String?;
-      context.push('/otp', extra: {'email': _email, 'devOtp': devOtp});
+      final cooldownSeconds = (result['cooldownSeconds'] as num?)?.toInt() ?? 60;
+      final expiresInSeconds = (result['expiresInSeconds'] as num?)?.toInt() ?? 300;
+      context.push('/otp', extra: {
+        'email': _email,
+        'devOtp': devOtp,
+        'cooldownSeconds': cooldownSeconds,
+        'expiresInSeconds': expiresInSeconds,
+      });
     } catch (e) {
       setState(() => _errorMessage = _humanizeError(e));
     } finally {
@@ -162,18 +169,27 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               children: [
                 const SizedBox(height: AppSpacing.xxl),
 
-                // Logo
+                // Logo + App Name
                 Container(
-                  width: 56,
-                  height: 56,
+                  width: 72,
+                  height: 72,
+                  padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
-                    color: AppColors.primary,
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: const Icon(
-                    Icons.build_circle_rounded,
                     color: Colors.white,
-                    size: 30,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: AppColors.border),
+                  ),
+                  child: Image.asset(
+                    'assets/images/logo_icon.png',
+                    fit: BoxFit.contain,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.md),
+                Text(
+                  'HelpTab Partner',
+                  style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                    color: AppColors.textPrimary,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
                 const SizedBox(height: AppSpacing.xl),

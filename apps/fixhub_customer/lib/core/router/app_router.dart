@@ -121,7 +121,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: RouteNames.otp,
         name: 'otp',
-        builder: (context, state) => const OtpScreen(),
+        builder: (context, state) {
+          final email = state.extra as String?;
+          return OtpScreen(email: email);
+        },
       ),
 
       // ── Shell Routes (Bottom Nav) ───────────────────────────────

@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/config/theme/app_colors.dart';
-import '../../../../core/config/theme/app_images.dart';
 import '../../../../core/config/theme/app_spacing.dart';
 import '../../../../core/router/route_names.dart';
 import '../../../../core/widgets/fixhub_button.dart';
@@ -44,106 +43,53 @@ class _WelcomeScreenState extends State<WelcomeScreen>
 
   @override
   Widget build(BuildContext context) {
-    final size = MediaQuery.of(context).size;
-
     return Scaffold(
       backgroundColor: AppColors.background,
       body: Column(
         children: [
-          // ── Hero Image Area ─────────────────────────────────
+          // ── Brand Logo Area ─────────────────────────────────
           Expanded(
             flex: 5,
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                // Hero image
-                ClipRRect(
-                  borderRadius: const BorderRadius.only(
-                    bottomLeft: Radius.circular(32),
-                    bottomRight: Radius.circular(32),
-                  ),
-                  child: Image.asset(
-                    AppImages.welcomeHero,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => Container(
-                      color: AppColors.surface,
-                      child: const Center(
-                        child: Icon(
-                          Icons.home_repair_service_rounded,
-                          size: 100,
-                          color: AppColors.textDisabled,
-                        ),
+            child: Container(
+              width: double.infinity,
+              decoration: const BoxDecoration(
+                color: AppColors.surface,
+                borderRadius: BorderRadius.only(
+                  bottomLeft: Radius.circular(32),
+                  bottomRight: Radius.circular(32),
+                ),
+              ),
+              child: SafeArea(
+                bottom: false,
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Container(
+                      width: 104,
+                      height: 104,
+                      padding: const EdgeInsets.all(20),
+                      decoration: BoxDecoration(
+                        color: AppColors.elevatedSurface,
+                        borderRadius: BorderRadius.circular(24),
+                        border: Border.all(color: AppColors.border),
+                      ),
+                      child: Image.asset(
+                        'assets/images/logo_icon.png',
+                        fit: BoxFit.contain,
                       ),
                     ),
-                  ),
-                ),
-                // Subtle bottom gradient for text readability
-                Positioned(
-                  bottom: 0,
-                  left: 0,
-                  right: 0,
-                  height: 80,
-                  child: Container(
-                    decoration: const BoxDecoration(
-                      borderRadius: BorderRadius.only(
-                        bottomLeft: Radius.circular(32),
-                        bottomRight: Radius.circular(32),
-                      ),
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [
-                          Colors.transparent,
-                          Color(0x33000000),
-                        ],
-                      ),
+                    const SizedBox(height: AppSpacing.lg),
+                    Text(
+                      'HelpTab',
+                      style: Theme.of(context).textTheme.displayLarge?.copyWith(
+                            color: AppColors.textPrimary,
+                            fontWeight: FontWeight.bold,
+                            letterSpacing: -1.0,
+                          ),
                     ),
-                  ),
+                  ],
                 ),
-                // Logo pill at top
-                SafeArea(
-                  child: Padding(
-                    padding: const EdgeInsets.all(AppSpacing.md),
-                    child: Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: AppSpacing.md,
-                            vertical: AppSpacing.xs,
-                          ),
-                          decoration: BoxDecoration(
-                            color: AppColors.elevatedSurface,
-                            borderRadius: BorderRadius.circular(20),
-                            border: Border.all(color: AppColors.border, width: 0.5),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Image.asset(
-                                'assets/images/logo_icon.png',
-                                width: 22,
-                                height: 22,
-                                fit: BoxFit.contain,
-                              ),
-                              const SizedBox(width: AppSpacing.xs),
-                              Text(
-                                'HelpTab',
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .titleMedium
-                                    ?.copyWith(
-                                      color: AppColors.textPrimary,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
+              ),
             ),
           ),
 

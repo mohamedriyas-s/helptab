@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/error/error_message.dart';
 import '../../../core/services/fcm_service.dart';
 import '../../../core/storage/local_storage.dart';
 import '../data/auth_repository.dart';
@@ -107,7 +108,7 @@ class AuthNotifier extends Notifier<AuthState> {
         debugPrint('[AuthNotifier] FCM login sync error: $e');
       });
     } catch (e) {
-      state = AuthError(_humanizeError(e), email: email);
+      state = AuthError(otpErrorMessage(e), email: email);
       rethrow;
     }
   }
@@ -200,22 +201,5 @@ class AuthNotifier extends Notifier<AuthState> {
         // Don't change state — cached user is still valid
       }
     });
-  }
-
-  String _humanizeError(Object e) {
-    final msg = e.toString().toLowerCase();
-    if (msg.contains('invalid') || msg.contains('incorrect')) {
-      return 'Incorrect OTP. Please try again.';
-    }
-    if (msg.contains('expired')) {
-      return 'OTP has expired. Please request a new one.';
-    }
-    if (msg.contains('attempt')) {
-      return 'Too many attempts. Please request a new OTP.';
-    }
-    if (msg.contains('network') || msg.contains('internet')) {
-      return 'No internet connection.';
-    }
-    return 'Verification failed. Please try again.';
   }
 }

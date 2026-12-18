@@ -131,7 +131,7 @@ export class AuthService {
     // Check if user is active
     if (!user.isActive || user.deletedAt) {
       throw new ForbiddenException({
-        message: 'Your account has been deactivated. Contact support.',
+        message: 'Your account is suspended. Please contact support.',
         errorCode: ErrorCodes.AUTH_ACCOUNT_DEACTIVATED,
       });
     }

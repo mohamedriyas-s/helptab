@@ -65,3 +65,45 @@ String friendlyErrorMessage(
   }
   return raw;
 }
+
+/// Maps OTP verification errors (including [Failure.errorCode]) into clear,
+/// user-facing messages.
+String otpErrorMessage(Object error) {
+  final Failure? failure = error is Failure
+      ? error
+      : (error is DioException && error.error is Failure)
+          ? error.error as Failure
+          : null;
+
+  final errorCode = failure?.errorCode;
+  if (errorCode == 'AUTH_ACCOUNT_DEACTIVATED') {
+    return 'Your account is suspended. Please contact support.';
+  }
+  if (errorCode == 'AUTH_OTP_EXPIRED') {
+    return 'OTP has expired. Please request a new one.';
+  }
+  if (errorCode == 'AUTH_OTP_INVALID') {
+    return 'Incorrect OTP. Please try again.';
+  }
+  if (errorCode == 'AUTH_OTP_MAX_ATTEMPTS') {
+    return 'Too many attempts. Please request a new OTP.';
+  }
+
+  final msg = (failure?.message ?? friendlyErrorMessage(error)).toLowerCase();
+  if (msg.contains('suspended') || msg.contains('deactivated')) {
+    return 'Your account is suspended. Please contact support.';
+  }
+  if (msg.contains('invalid') || msg.contains('incorrect')) {
+    return 'Incorrect OTP. Please try again.';
+  }
+  if (msg.contains('expired')) {
+    return 'OTP has expired. Please request a new one.';
+  }
+  if (msg.contains('attempt')) {
+    return 'Too many attempts. Please request a new OTP.';
+  }
+  if (failure is NetworkFailure || msg.contains('network') || msg.contains('internet')) {
+    return 'No internet connection.';
+  }
+  return 'Verification failed. Please try again.';
+}

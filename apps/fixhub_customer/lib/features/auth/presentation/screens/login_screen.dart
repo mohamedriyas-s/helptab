@@ -48,7 +48,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       if (ModalRoute.of(context)?.isCurrent == true &&
           previous?.status != AuthStatus.otpSent &&
           next.status == AuthStatus.otpSent) {
-        context.push(RouteNames.otp);
+        context.push(RouteNames.otp, extra: next.email ?? _emailController.text.trim());
       } else if (next.status == AuthStatus.error && next.errorMessage != null) {
         FixHubSnackbar.error(context, next.errorMessage!);
         ref.read(authProvider.notifier).clearError();

@@ -47,7 +47,10 @@ class ErrorInterceptor extends Interceptor {
       case 401:
         return AuthFailure(message: message, errorCode: errorCode);
       case 403:
-        return AuthFailure(message: 'Access denied', errorCode: errorCode);
+        return AuthFailure(
+          message: message.isNotEmpty ? message : 'Access denied',
+          errorCode: errorCode,
+        );
       case 404:
         return NotFoundFailure(message: message, errorCode: errorCode);
       case 429:

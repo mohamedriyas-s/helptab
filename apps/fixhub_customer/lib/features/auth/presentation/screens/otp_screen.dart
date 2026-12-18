@@ -13,7 +13,9 @@ import '../providers/auth_provider.dart';
 /// OTP verification screen with 6-digit Pinput entry,
 /// countdown timer, and resend functionality.
 class OtpScreen extends ConsumerStatefulWidget {
-  const OtpScreen({super.key});
+  const OtpScreen({super.key, this.email});
+
+  final String? email;
 
   @override
   ConsumerState<OtpScreen> createState() => _OtpScreenState();
@@ -67,10 +69,22 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
     });
   }
 
+  String get _effectiveEmail {
+    final widgetEmail = widget.email?.trim() ?? '';
+    if (widgetEmail.isNotEmpty) return widgetEmail;
+    return ref.read(authProvider).email?.trim() ?? '';
+  }
+
   Future<void> _verifyOtp(String otp) async {
     if (_isVerifying) return;
-    final email = ref.read(authProvider).email;
-    if (email == null) return;
+    final email = _effectiveEmail;
+    if (email.isEmpty) {
+      FixHubSnackbar.error(
+        context,
+        'Email address is missing. Please go back and try again.',
+      );
+      return;
+    }
 
     setState(() => _isVerifying = true);
     try {
@@ -89,9 +103,17 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
 
   Future<void> _resendOtp() async {
     if (!_canResend || _isVerifying) return;
+    final email = _effectiveEmail;
+    if (email.isEmpty) {
+      FixHubSnackbar.error(
+        context,
+        'Email address is missing. Please go back and try again.',
+      );
+      return;
+    }
     _otpController.clear();
     _hasAutoFilled = false;
-    await ref.read(authProvider.notifier).resendOtp();
+    await ref.read(authProvider.notifier).sendOtp(email);
     _startTimer();
     final devOtp = ref.read(authProvider).devOtp;
     if (devOtp != null && devOtp.isNotEmpty) {
@@ -112,7 +134,9 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
   @override
   Widget build(BuildContext context) {
     final authState = ref.watch(authProvider);
-    final email = authState.email ?? '';
+    final email = (widget.email?.trim().isNotEmpty == true)
+        ? widget.email!.trim()
+        : (authState.email?.trim() ?? '');
 
     // Listen for state changes
     ref.listen<AuthState>(authProvider, (previous, next) {
@@ -181,7 +205,7 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
                   children: [
                     const TextSpan(text: 'We\'ve sent a 6-digit code to '),
                     TextSpan(
-                      text: email,
+                      text: email.isNotEmpty ? email : 'your email address',
                       style: const TextStyle(
                         fontWeight: FontWeight.w600,
                         color: AppColors.textPrimary,
@@ -189,6 +213,15 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
                     ),
                   ],
                 ),
+              ),
+
+              const SizedBox(height: AppSpacing.xs),
+
+              Text(
+                'Code expires in 5 minutes',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: AppColors.textSecondary,
+                    ),
               ),
 
               if (authState.devOtp != null) ...[

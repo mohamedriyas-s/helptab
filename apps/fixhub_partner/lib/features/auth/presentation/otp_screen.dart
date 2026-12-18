@@ -6,6 +6,7 @@ import 'package:pinput/pinput.dart';
 import '../../../core/config/theme/app_colors.dart';
 import '../../../core/config/theme/app_spacing.dart';
 import '../../../core/config/theme/app_radius.dart';
+import '../../../core/error/error_message.dart';
 import '../../../core/widgets/fp_button.dart';
 import '../presentation/auth_provider.dart';
 import '../domain/auth_state.dart';
@@ -14,8 +15,16 @@ import '../../profile/data/profile_repository.dart';
 class OtpScreen extends ConsumerStatefulWidget {
   final String email;
   final String? devOtp;
+  final int cooldownSeconds;
+  final int expiresInSeconds;
 
-  const OtpScreen({super.key, required this.email, this.devOtp});
+  const OtpScreen({
+    super.key,
+    required this.email,
+    this.devOtp,
+    this.cooldownSeconds = 60,
+    this.expiresInSeconds = 300,
+  });
 
   @override
   ConsumerState<OtpScreen> createState() => _OtpScreenState();
@@ -33,7 +42,7 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
   @override
   void initState() {
     super.initState();
-    _startCountdown();
+    _startCountdown(widget.cooldownSeconds);
     // Auto-fill dev OTP after the first frame is rendered
     if (widget.devOtp != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -44,8 +53,8 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
     }
   }
 
-  void _startCountdown() {
-    _countdown = 60;
+  void _startCountdown([int? seconds]) {
+    _countdown = seconds ?? widget.cooldownSeconds;
     _timer?.cancel();
     _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (_countdown <= 0) {
@@ -65,6 +74,14 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
   }
 
   Future<void> _verify() async {
+    if (_isVerifying) return;
+    if (widget.email.trim().isEmpty) {
+      setState(() {
+        _errorMessage = 'Email address is missing. Please go back and try again.';
+      });
+      return;
+    }
+
     final otp = _otpController.text.trim();
     if (otp.length != 6) {
       setState(() => _errorMessage = 'Please enter the 6-digit OTP');
@@ -81,22 +98,32 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _isVerifying = false;
-          _errorMessage = _humanizeError(e);
+          _errorMessage = otpErrorMessage(e);
           _otpController.clear();
         });
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isVerifying = false);
       }
     }
   }
 
   Future<void> _resend() async {
+    if (widget.email.trim().isEmpty) {
+      setState(() {
+        _errorMessage = 'Email address is missing. Please go back and try again.';
+      });
+      return;
+    }
     setState(() {
       _isResending = true;
       _errorMessage = null;
     });
     try {
       final res = await ref.read(authProvider.notifier).sendOtp(widget.email);
-      _startCountdown();
+      final cooldown = (res['cooldownSeconds'] as num?)?.toInt() ?? widget.cooldownSeconds;
+      _startCountdown(cooldown);
       if (mounted) {
         final devOtp = res['devOtp'] as String?;
         if (devOtp != null && devOtp.isNotEmpty) {
@@ -111,18 +138,6 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
     } finally {
       if (mounted) setState(() => _isResending = false);
     }
-  }
-
-  String _humanizeError(Object e) {
-    final msg = e.toString().toLowerCase();
-    if (msg.contains('invalid') || msg.contains('incorrect'))
-      return 'Incorrect OTP. Please try again.';
-    if (msg.contains('expired'))
-      return 'OTP has expired. Please request a new one.';
-    if (msg.contains('attempt'))
-      return 'Too many attempts. Please request a new OTP.';
-    if (msg.contains('network')) return 'No internet connection.';
-    return 'Verification failed. Please try again.';
   }
 
   @override
@@ -205,13 +220,22 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
                   ),
                   children: [
                     TextSpan(
-                      text: widget.email,
+                      text: widget.email.isNotEmpty
+                          ? widget.email
+                          : 'your email address',
                       style: const TextStyle(
                         fontWeight: FontWeight.w600,
                         color: AppColors.textPrimary,
                       ),
                     ),
                   ],
+                ),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                'Code expires in ${(widget.expiresInSeconds / 60).ceil()} minutes',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: AppColors.textSecondary,
                 ),
               ),
 
