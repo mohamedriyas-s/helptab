@@ -201,11 +201,14 @@ export default function TechniciansPage() {
     {
       id: 'availability',
       header: 'Availability',
-      cell: ({ row }) => (
-        <Badge variant={row.original.isAvailable ? 'success' : 'neutral'}>
-          {row.original.isAvailable ? 'Available' : 'Offline'}
-        </Badge>
-      ),
+      cell: ({ row }) => {
+        const isAvailable = Boolean(row.original.user?.isActive && row.original.isAvailable);
+        return (
+          <Badge variant={isAvailable ? 'success' : 'neutral'}>
+            {isAvailable ? 'Available' : 'Offline'}
+          </Badge>
+        );
+      },
       size: 110,
     },
     {

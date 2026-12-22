@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { Prisma, VerificationStatus } from '@prisma/client';
+import { Prisma, Role, VerificationStatus } from '@prisma/client';
 
 import { PrismaService } from '../../../common/database/prisma.service';
 import { CustomerQueryDto, PaymentQueryDto, TechnicianQueryDto } from '../dto/admin.dto';
@@ -293,10 +293,21 @@ export class AdminRepository {
   }
 
   async updateUserStatus(userId: string, isActive: boolean) {
-    return this.prisma.user.update({
-      where: { id: userId },
-      data: { isActive },
-      select: { id: true, isActive: true, role: true },
+    return this.prisma.$transaction(async (tx) => {
+      const user = await tx.user.update({
+        where: { id: userId },
+        data: { isActive },
+        select: { id: true, isActive: true, role: true },
+      });
+
+      if (!isActive && user.role === Role.TECHNICIAN) {
+        await tx.technician.updateMany({
+          where: { userId },
+          data: { isAvailable: false },
+        });
+      }
+
+      return user;
     });
   }
 

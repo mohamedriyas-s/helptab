@@ -281,7 +281,10 @@ export default function TechnicianProfilePage({ params }: { params: Promise<{ id
                 { label: 'Verification', value: vs.replace('_', ' ') },
                 { label: 'Total Jobs', value: String(tech.totalJobs) },
                 { label: 'Rating', value: `★ ${Number(tech.rating).toFixed(1)}` },
-                { label: 'Availability', value: tech.isAvailable ? 'Available' : 'Offline' },
+                {
+                  label: 'Availability',
+                  value: tech.user?.isActive && tech.isAvailable ? 'Available' : 'Offline',
+                },
                 {
                   label: 'Last Active',
                   value: tech.lastLocationAt ? formatDateTime(tech.lastLocationAt) : 'Never',
