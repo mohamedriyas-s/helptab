@@ -120,6 +120,12 @@ export class BookingStateMachineService {
       ),
       this.define(
         BookingStatus.IN_PROGRESS,
+        BookingStatus.CANCELLED,
+        [Role.ADMIN],
+        [this.cancellationReason],
+      ),
+      this.define(
+        BookingStatus.IN_PROGRESS,
         BookingStatus.AWAITING_COMPLETION_VERIFICATION,
         [Role.TECHNICIAN, Role.ADMIN],
         [this.assignedTechnicianRequired, this.technicianOwnsBooking],

@@ -23,7 +23,6 @@ import {
   useCancelBooking,
   useUpdateNotes,
 } from '@/lib/api/queries/use-bookings';
-import { useRefundPayment } from '@/lib/api/queries/use-payments';
 import { useEligibleTechnicians } from '@/lib/api/queries/use-technicians';
 import type { BookingStatus, BookingTimeline } from '@/lib/types';
 import {
@@ -206,14 +205,43 @@ function AssignTechnicianDialog({
   );
 }
 
+function isBookingExpired(
+  scheduledDate?: string,
+  scheduledSlot?: string,
+  status?: string,
+): boolean {
+  if (!scheduledDate || !status) return false;
+  if (['COMPLETED', 'CANCELLED', 'FAILED'].includes(status)) return false;
+
+  const datePart = scheduledDate.slice(0, 10);
+  const [y, m, d] = datePart.split('-').map(Number);
+  if (!y || !m || !d) return false;
+
+  let endHour = 23;
+  let endMinute = 59;
+  if (scheduledSlot && scheduledSlot.includes('-')) {
+    const endStr = scheduledSlot.split('-')[1]?.trim() ?? '';
+    const match = endStr.match(/^(\d{1,2}):(\d{2})$/);
+    if (match) {
+      endHour = Number(match[1]);
+      endMinute = Number(match[2]);
+    }
+  }
+
+  const slotEnd = new Date(y, m - 1, d, endHour, endMinute, 59);
+  return Date.now() > slotEnd.getTime();
+}
+
 function CancelBookingDialog({
   open,
   onClose,
   bookingId,
+  isInProgress,
 }: {
   open: boolean;
   onClose: () => void;
   bookingId: string;
+  isInProgress?: boolean;
 }) {
   const [reason, setReason] = React.useState('');
   const cancelMutation = useCancelBooking();
@@ -228,22 +256,43 @@ function CancelBookingDialog({
       { bookingId, reason: reason.trim() },
       {
         onSuccess: () => {
-          toast.success('Booking cancelled successfully');
+          toast.success(
+            isInProgress
+              ? 'Booking force-cancelled successfully'
+              : 'Booking cancelled successfully',
+          );
           onClose();
         },
-        onError: () => toast.error('Failed to cancel booking'),
+        onError: (err: any) => {
+          const msg = err?.response?.data?.message || 'Failed to cancel booking';
+          toast.error(Array.isArray(msg) ? msg.join(', ') : msg);
+        },
       },
     );
   };
 
   return (
-    <Dialog open={open} onClose={onClose} title="Cancel Booking">
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title={isInProgress ? 'Force Cancel In-Progress Booking' : 'Cancel Booking'}
+    >
       <div className="space-y-4">
+        {isInProgress && (
+          <div className="rounded-lg border border-[#EF4444]/30 bg-[#FEF2F2] p-3 text-xs text-[#991B1B]">
+            This booking is currently <strong>In Progress</strong>. Force cancelling will close the
+            job, log the reason in the audit trail, and notify both the customer and technician.
+          </div>
+        )}
         <div>
-          <label className="text-sm font-medium text-[#374151] mb-1 block">
+          <label
+            htmlFor="cancel-booking-reason"
+            className="text-sm font-medium text-[#374151] mb-1 block"
+          >
             Cancellation Reason
           </label>
           <textarea
+            id="cancel-booking-reason"
             className="w-full resize-none rounded-lg border border-[#E5E7EB] bg-[#F8F8F7] px-3 py-2 text-sm text-[#374151] focus:outline-none focus:ring-2 focus:ring-[#6F7F5F33]"
             rows={3}
             placeholder="Reason for cancellation (mandatory)..."
@@ -261,83 +310,7 @@ function CancelBookingDialog({
             loading={cancelMutation.isPending}
             disabled={!reason.trim()}
           >
-            Cancel Booking
-          </Button>
-        </div>
-      </div>
-    </Dialog>
-  );
-}
-
-function RefundDialog({
-  open,
-  onClose,
-  paymentId,
-  maxAmount,
-}: {
-  open: boolean;
-  onClose: () => void;
-  paymentId: string;
-  maxAmount: number;
-}) {
-  const [amount, setAmount] = React.useState<string>(maxAmount.toString());
-  const [reason, setReason] = React.useState('');
-  const refundMutation = useRefundPayment();
-
-  React.useEffect(() => {
-    if (open) {
-      setAmount(maxAmount.toString());
-      setReason('');
-    }
-  }, [open, maxAmount]);
-
-  const handleRefund = () => {
-    const numAmount = parseFloat(amount);
-    if (isNaN(numAmount) || numAmount <= 0 || numAmount > maxAmount) {
-      return toast.error(`Please enter a valid amount up to ${maxAmount}`);
-    }
-    refundMutation.mutate(
-      { paymentId, amount: numAmount, reason: reason.trim() },
-      {
-        onSuccess: () => {
-          toast.success('Refund processed successfully');
-          onClose();
-        },
-        onError: () => toast.error('Failed to process refund'),
-      },
-    );
-  };
-
-  return (
-    <Dialog open={open} onClose={onClose} title="Process Refund">
-      <div className="space-y-4">
-        <div>
-          <label className="text-sm font-medium text-[#374151] mb-1 block">Refund Amount (₹)</label>
-          <input
-            type="number"
-            className="w-full rounded-lg border border-[#E5E7EB] bg-[#F8F8F7] px-3 py-2 text-sm text-[#374151] focus:outline-none focus:ring-2 focus:ring-[#6F7F5F33]"
-            value={amount}
-            max={maxAmount}
-            onChange={(e) => setAmount(e.target.value)}
-          />
-          <p className="mt-1 text-xs text-[#6B7280]">Max refund: {formatCurrency(maxAmount)}</p>
-        </div>
-        <div>
-          <label className="text-sm font-medium text-[#374151] mb-1 block">Reason (Optional)</label>
-          <input
-            type="text"
-            className="w-full rounded-lg border border-[#E5E7EB] bg-[#F8F8F7] px-3 py-2 text-sm text-[#374151] focus:outline-none focus:ring-2 focus:ring-[#6F7F5F33]"
-            placeholder="e.g. Customer request"
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-          />
-        </div>
-        <div className="flex justify-end gap-2 pt-2">
-          <Button variant="secondary" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button variant="danger" onClick={handleRefund} loading={refundMutation.isPending}>
-            Confirm Refund
+            {isInProgress ? 'Force Cancel Booking' : 'Cancel Booking'}
           </Button>
         </div>
       </div>
@@ -350,7 +323,6 @@ export default function BookingDetailPage({ params }: { params: Promise<{ id: st
   const { data: booking, isLoading } = useBooking(resolvedParams.id);
   const [assignDialogOpen, setAssignDialogOpen] = React.useState(false);
   const [cancelDialogOpen, setCancelDialogOpen] = React.useState(false);
-  const [refundDialogOpen, setRefundDialogOpen] = React.useState(false);
   const [notes, setNotes] = React.useState('');
   const updateNotesMutation = useUpdateNotes();
 
@@ -388,6 +360,7 @@ export default function BookingDetailPage({ params }: { params: Promise<{ id: st
 
   const status = booking.status as BookingStatus;
   const customerName = booking.customer?.user?.name || 'Customer 1';
+  const isExpired = isBookingExpired(booking.scheduledDate, booking.scheduledSlot, status);
 
   return (
     <div className="space-y-5 fade-in">
@@ -402,6 +375,7 @@ export default function BookingDetailPage({ params }: { params: Promise<{ id: st
           <div className="flex items-center gap-2.5">
             <h1 className="text-lg font-bold text-[#111827]">{customerName}</h1>
             <Badge variant={bookingStatusVariant(status)}>{bookingStatusLabel(status)}</Badge>
+            {isExpired && <Badge variant="danger">Expired</Badge>}
           </div>
           <p className="text-sm text-[#6B7280]">
             Booking ID: {booking.bookingNumber} · Created {formatDateTime(booking.createdAt)}
@@ -620,29 +594,13 @@ export default function BookingDetailPage({ params }: { params: Promise<{ id: st
               </CardHeader>
               <CardContent className="space-y-2">
                 <Button
-                  variant="secondary"
+                  variant={status === 'IN_PROGRESS' ? 'danger' : 'secondary'}
                   className="w-full"
                   size="sm"
                   onClick={() => setCancelDialogOpen(true)}
                 >
-                  Cancel Booking
+                  {status === 'IN_PROGRESS' ? 'Force Cancel Booking' : 'Cancel Booking'}
                 </Button>
-                {booking.payment?.status === 'CAPTURED' &&
-                  ![
-                    'IN_PROGRESS',
-                    'PRICE_REVISION_PENDING',
-                    'AWAITING_COMPLETION_VERIFICATION',
-                    'PENDING_COLLECTION',
-                  ].includes(status) && (
-                    <Button
-                      variant="danger"
-                      className="w-full"
-                      size="sm"
-                      onClick={() => setRefundDialogOpen(true)}
-                    >
-                      Process Refund
-                    </Button>
-                  )}
               </CardContent>
             </Card>
           )}
@@ -663,16 +621,8 @@ export default function BookingDetailPage({ params }: { params: Promise<{ id: st
         open={cancelDialogOpen}
         onClose={() => setCancelDialogOpen(false)}
         bookingId={resolvedParams.id}
+        isInProgress={status === 'IN_PROGRESS'}
       />
-
-      {booking.payment && (
-        <RefundDialog
-          open={refundDialogOpen}
-          onClose={() => setRefundDialogOpen(false)}
-          paymentId={booking.payment.id}
-          maxAmount={Number(booking.payment.amount)}
-        />
-      )}
     </div>
   );
 }
