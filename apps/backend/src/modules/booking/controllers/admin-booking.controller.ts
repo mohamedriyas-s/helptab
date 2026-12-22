@@ -53,7 +53,7 @@ export class AdminBookingController {
     @Body() dto: AssignTechnicianDto,
     @CurrentUser() user: AuthenticatedUser,
   ) {
-    return this.bookingService.assignTechnician(id, dto.technicianId, user);
+    return this.bookingService.assignTechnician(id, dto.technicianId, user, dto.reason);
   }
 
   @Patch(':id/notes')

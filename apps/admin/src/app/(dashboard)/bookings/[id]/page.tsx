@@ -68,18 +68,32 @@ function TimelineItem({ entry, isLast }: { entry: BookingTimeline; isLast: boole
   );
 }
 
+const REASSIGNABLE_STATUSES: string[] = [
+  'CONFIRMED',
+  'PENDING_PAYMENT',
+  'ASSIGNED',
+  'ACCEPTED',
+  'EN_ROUTE',
+  'ARRIVED',
+  'IN_PROGRESS',
+];
+
 function AssignTechnicianDialog({
   open,
   onClose,
   bookingId,
   subServiceId,
   pincode,
+  currentTechnicianId,
+  bookingStatus,
 }: {
   open: boolean;
   onClose: () => void;
   bookingId: string;
   subServiceId: string;
   pincode: string;
+  currentTechnicianId?: string | null;
+  bookingStatus?: string;
 }) {
   const { data: techData, isLoading: isLoadingTechs } = useEligibleTechnicians(
     subServiceId,
@@ -87,38 +101,66 @@ function AssignTechnicianDialog({
   );
   const assignMutation = useAssignTechnician();
   const [selectedTech, setSelectedTech] = React.useState('');
+  const [reason, setReason] = React.useState('');
+
+  const isReassignment = Boolean(currentTechnicianId);
+  const isActiveWork = ['ACCEPTED', 'EN_ROUTE', 'ARRIVED', 'IN_PROGRESS'].includes(
+    bookingStatus ?? '',
+  );
 
   React.useEffect(() => {
-    if (open) setSelectedTech('');
+    if (open) {
+      setSelectedTech('');
+      setReason('');
+    }
   }, [open]);
 
   const handleAssign = () => {
     if (!selectedTech) return toast.error('Please select a technician');
     assignMutation.mutate(
-      { bookingId, technicianId: selectedTech },
+      { bookingId, technicianId: selectedTech, reason: reason.trim() || undefined },
       {
         onSuccess: () => {
-          toast.success('Technician assigned successfully');
+          toast.success(
+            isReassignment
+              ? 'Technician reassigned successfully'
+              : 'Technician assigned successfully',
+          );
           onClose();
         },
-        onError: () => toast.error('Failed to assign technician'),
+        onError: () =>
+          toast.error(
+            isReassignment ? 'Failed to reassign technician' : 'Failed to assign technician',
+          ),
       },
     );
   };
 
-  const options = (techData ?? []).map((t) => ({
-    label: `${t.user?.name || 'Unknown'} (${t.user?.phone || t.user?.email || 'No contact'})`,
-    value: t.id,
-  }));
+  const options = (techData ?? [])
+    .filter((t) => t.id !== currentTechnicianId)
+    .map((t) => ({
+      label: `${t.user?.name || 'Unknown'} (${t.user?.phone || t.user?.email || 'No contact'})`,
+      value: t.id,
+    }));
 
   return (
-    <Dialog open={open} onClose={onClose} title="Assign Technician">
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title={isReassignment ? 'Reassign Technician' : 'Assign Technician'}
+    >
       <div className="space-y-4">
+        {isReassignment && isActiveWork && (
+          <div className="rounded-lg border border-[#F59E0B]/40 bg-[#FFFBEB] p-3 text-xs text-[#92400E]">
+            Reassigning an active booking will unassign the current technician and reset the booking
+            status to <strong>Assigned</strong> for the new technician.
+          </div>
+        )}
         {isLoadingTechs ? (
           <p className="text-sm text-[#6B7280]">Loading eligible technicians...</p>
         ) : options.length === 0 ? (
           <p className="text-sm text-[#EF4444]">
-            No eligible technicians available for this service in this area.
+            No other eligible technicians available for this service in this area.
           </p>
         ) : (
           <Select
@@ -129,6 +171,24 @@ function AssignTechnicianDialog({
             onChange={(e) => setSelectedTech(e.target.value)}
           />
         )}
+        {isReassignment && (
+          <div>
+            <label
+              htmlFor="reassign-reason"
+              className="mb-1 block text-sm font-medium text-[#374151]"
+            >
+              Reason (Optional)
+            </label>
+            <input
+              id="reassign-reason"
+              type="text"
+              className="w-full rounded-lg border border-[#E5E7EB] bg-[#F8F8F7] px-3 py-2 text-sm text-[#374151] focus:outline-none focus:ring-2 focus:ring-[#6F7F5F33]"
+              placeholder="e.g. Technician unavailable or delayed"
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+            />
+          </div>
+        )}
         <div className="flex justify-end gap-2 pt-2">
           <Button variant="secondary" onClick={onClose}>
             Cancel
@@ -138,7 +198,7 @@ function AssignTechnicianDialog({
             loading={assignMutation.isPending}
             disabled={!selectedTech}
           >
-            Confirm
+            {isReassignment ? 'Confirm Reassign' : 'Confirm'}
           </Button>
         </div>
       </div>
@@ -418,7 +478,7 @@ export default function BookingDetailPage({ params }: { params: Promise<{ id: st
                 variant="secondary"
                 size="sm"
                 onClick={() => setAssignDialogOpen(true)}
-                disabled={status !== 'CONFIRMED' && status !== 'PENDING_PAYMENT'}
+                disabled={!REASSIGNABLE_STATUSES.includes(status)}
               >
                 Reassign
               </Button>
@@ -456,7 +516,7 @@ export default function BookingDetailPage({ params }: { params: Promise<{ id: st
                   <Button
                     size="sm"
                     onClick={() => setAssignDialogOpen(true)}
-                    disabled={status !== 'CONFIRMED' && status !== 'PENDING_PAYMENT'}
+                    disabled={!REASSIGNABLE_STATUSES.includes(status)}
                   >
                     Assign Technician
                   </Button>
@@ -567,16 +627,22 @@ export default function BookingDetailPage({ params }: { params: Promise<{ id: st
                 >
                   Cancel Booking
                 </Button>
-                {booking.payment?.status === 'CAPTURED' && (
-                  <Button
-                    variant="danger"
-                    className="w-full"
-                    size="sm"
-                    onClick={() => setRefundDialogOpen(true)}
-                  >
-                    Process Refund
-                  </Button>
-                )}
+                {booking.payment?.status === 'CAPTURED' &&
+                  ![
+                    'IN_PROGRESS',
+                    'PRICE_REVISION_PENDING',
+                    'AWAITING_COMPLETION_VERIFICATION',
+                    'PENDING_COLLECTION',
+                  ].includes(status) && (
+                    <Button
+                      variant="danger"
+                      className="w-full"
+                      size="sm"
+                      onClick={() => setRefundDialogOpen(true)}
+                    >
+                      Process Refund
+                    </Button>
+                  )}
               </CardContent>
             </Card>
           )}
@@ -589,6 +655,8 @@ export default function BookingDetailPage({ params }: { params: Promise<{ id: st
         bookingId={resolvedParams.id}
         subServiceId={booking.subService?.id ?? ''}
         pincode={booking.address?.pincode ?? ''}
+        currentTechnicianId={booking.technician?.id}
+        bookingStatus={status}
       />
 
       <CancelBookingDialog

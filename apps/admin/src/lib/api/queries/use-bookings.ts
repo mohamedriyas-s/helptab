@@ -13,7 +13,7 @@ export function useBookings(params?: BookingQueryParams & { isHistory?: boolean 
       // Copy params and remove isHistory before sending to API
       const apiParams = { ...params };
       delete apiParams.isHistory;
-      
+
       const { data } = await apiClient.get<PaginatedResponse<Booking>>(endpoint, {
         params: apiParams,
       });
@@ -36,8 +36,19 @@ export function useBooking(id: string) {
 export function useAssignTechnician() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ bookingId, technicianId }: { bookingId: string; technicianId: string }) => {
-      const { data } = await apiClient.patch(endpoints.bookings.assign(bookingId), { technicianId });
+    mutationFn: async ({
+      bookingId,
+      technicianId,
+      reason,
+    }: {
+      bookingId: string;
+      technicianId: string;
+      reason?: string;
+    }) => {
+      const { data } = await apiClient.patch(endpoints.bookings.assign(bookingId), {
+        technicianId,
+        ...(reason ? { reason } : {}),
+      });
       return data;
     },
     onSuccess: (_, { bookingId }) => {
@@ -100,7 +111,9 @@ export function useDeleteBooking() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ bookingId, reason }: { bookingId: string; reason: string }) => {
-      const { data } = await apiClient.delete(endpoints.bookings.delete(bookingId), { data: { reason } });
+      const { data } = await apiClient.delete(endpoints.bookings.delete(bookingId), {
+        data: { reason },
+      });
       return data;
     },
     onSuccess: (_, { bookingId }) => {

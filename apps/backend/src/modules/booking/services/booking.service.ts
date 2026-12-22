@@ -286,7 +286,12 @@ export class BookingService {
     };
   }
 
-  async assignTechnician(bookingId: string, technicianId: string, actor: AuthenticatedUser) {
+  async assignTechnician(
+    bookingId: string,
+    technicianId: string,
+    actor: AuthenticatedUser,
+    reason?: string,
+  ) {
     const booking = await this.bookingRepository.findById(bookingId);
 
     if (!booking) {
@@ -296,12 +301,19 @@ export class BookingService {
       });
     }
 
-    if (
-      booking.status !== BookingStatus.CONFIRMED &&
-      booking.status !== BookingStatus.PENDING_PAYMENT
-    ) {
+    const reassignableStatuses: BookingStatus[] = [
+      BookingStatus.CONFIRMED,
+      BookingStatus.PENDING_PAYMENT,
+      BookingStatus.ASSIGNED,
+      BookingStatus.ACCEPTED,
+      BookingStatus.EN_ROUTE,
+      BookingStatus.ARRIVED,
+      BookingStatus.IN_PROGRESS,
+    ];
+
+    if (!reassignableStatuses.includes(booking.status)) {
       throw new BadRequestException({
-        message: 'Can only assign technicians to confirmed or pending payment bookings',
+        message: 'Cannot assign or reassign technician in the current booking status',
         errorCode: ErrorCodes.BOOKING_INVALID_STATUS,
       });
     }
@@ -318,12 +330,16 @@ export class BookingService {
       include: { user: true },
     });
 
-    if (!tech) {
+    if (!tech || !tech.user?.isActive) {
       throw new NotFoundException({
-        message: 'Technician not found',
+        message: 'Technician not found or inactive',
         errorCode: ErrorCodes.TECHNICIAN_NOT_FOUND,
       });
     }
+
+    const previousTechnicianId = booking.technicianId;
+    const isReassignment = Boolean(previousTechnicianId);
+    const trimmedReason = reason?.trim();
 
     const updated = await this.bookingRepository.transaction(async (tx) => {
       const assigned = await this.bookingRepository.assignTechnician(
@@ -331,26 +347,53 @@ export class BookingService {
         bookingId,
         technicianId,
         actor.userId,
+        isReassignment,
       );
 
       await this.bookingRepository.createTimelineEntry(tx, {
         bookingId,
         status: BookingStatus.ASSIGNED,
         changedByUserId: actor.userId,
-        note: `Admin assigned technician to booking`,
+        note: isReassignment
+          ? `Admin reassigned technician${trimmedReason ? `: ${trimmedReason}` : ''}`
+          : 'Admin assigned technician to booking',
       });
+
+      if (isReassignment) {
+        await this.bookingRepository.createAuditLog(tx, {
+          userId: actor.userId,
+          entityId: bookingId,
+          oldValue: { status: booking.status, technicianId: previousTechnicianId },
+          newValue: {
+            status: BookingStatus.ASSIGNED,
+            technicianId,
+            ...(trimmedReason ? { reason: trimmedReason } : {}),
+          },
+        });
+      }
 
       return assigned;
     });
 
     await this.bookingQueryCacheService.invalidate();
 
+    // Broadcast real-time status update over WebSocket for foreground apps
+    try {
+      this.trackingGateway?.broadcastStatusUpdate(bookingId, BookingStatus.ASSIGNED);
+    } catch (err: unknown) {
+      this.logger.warn(
+        `Failed to broadcast technician assignment via WebSocket: ${(err as Error)?.message ?? String(err)}`,
+      );
+    }
+
     // Notify admin of technician assignment (fire-and-forget)
     this.adminNotifService
       ?.createAndBroadcast(
         AdminNotifType.TECHNICIAN_ASSIGNED,
-        '🔧 Technician Assigned',
-        `A technician has been assigned to booking #${updated.bookingNumber}.`,
+        isReassignment ? '🔄 Technician Reassigned' : '🔧 Technician Assigned',
+        isReassignment
+          ? `Booking #${updated.bookingNumber} was reassigned to another technician.`
+          : `A technician has been assigned to booking #${updated.bookingNumber}.`,
         { bookingId: updated.id, bookingNumber: updated.bookingNumber, technicianId },
       )
       .catch((err) => {
@@ -358,6 +401,29 @@ export class BookingService {
           `Failed to broadcast technician assignment to admin: ${err?.message ?? err}`,
         );
       });
+
+    // Notify previous technician when reassigned
+    if (previousTechnicianId && this.notificationService) {
+      try {
+        const prevTech = await this.prisma.technician.findUnique({
+          where: { id: previousTechnicianId },
+          include: { user: true },
+        });
+        if (prevTech?.user?.id) {
+          await this.notificationService.sendPushNotification({
+            userId: prevTech.user.id,
+            title: 'Job Reassigned',
+            body: `Booking #${updated.bookingNumber} has been reassigned to another technician.`,
+            type: 'BOOKING_UPDATE',
+            payload: { bookingId: updated.id, screen: 'my_jobs' },
+          });
+        }
+      } catch (err: unknown) {
+        this.logger.error(
+          `Failed to notify previous technician (${previousTechnicianId}): ${(err as Error)?.message ?? String(err)}`,
+        );
+      }
+    }
 
     // Notify assigned technician via in-app notification & high-priority push
     if (tech.user?.id && this.notificationService) {
@@ -380,7 +446,7 @@ export class BookingService {
       );
     }
 
-    // Notify customer that a technician has been assigned
+    // Notify customer that a technician has been assigned/updated
     if (updated.customerId && this.notificationService) {
       try {
         const cust = await this.prisma.customer.findUnique({
@@ -390,8 +456,10 @@ export class BookingService {
         if (cust?.user?.id) {
           await this.notificationService.sendPushNotification({
             userId: cust.user.id,
-            title: 'Technician Assigned ✅',
-            body: `A technician has been assigned to your booking #${updated.bookingNumber}.`,
+            title: isReassignment ? 'Technician Updated ✅' : 'Technician Assigned ✅',
+            body: isReassignment
+              ? `A new technician has been assigned to your booking #${updated.bookingNumber}.`
+              : `A technician has been assigned to your booking #${updated.bookingNumber}.`,
             type: 'BOOKING_UPDATE',
             payload: { bookingId: updated.id, screen: 'booking_detail' },
           });

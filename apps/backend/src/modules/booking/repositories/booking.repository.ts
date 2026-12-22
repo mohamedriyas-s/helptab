@@ -437,13 +437,23 @@ export class BookingRepository {
     return updated;
   }
 
-  assignTechnician(tx: PrismaTx, bookingId: string, technicianId: string, actorUserId: string) {
+  assignTechnician(
+    tx: PrismaTx,
+    bookingId: string,
+    technicianId: string,
+    actorUserId: string,
+    resetWorkState = false,
+  ) {
     return tx.booking.update({
       where: { id: bookingId },
       data: {
         status: BookingStatus.ASSIGNED,
         technicianId,
         updatedBy: actorUserId,
+        ...(resetWorkState && {
+          workStartedAt: null,
+          startOtpAttempts: 0,
+        }),
       },
       include: {
         customer: { select: { id: true, user: { select: { name: true, phone: true } } } },
