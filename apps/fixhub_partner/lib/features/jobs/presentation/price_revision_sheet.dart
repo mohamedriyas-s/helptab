@@ -66,7 +66,9 @@ class _AdditionalChargeSheetState
   }
 
   bool get _canSubmit {
-    return _enteredAmount > 0 && _enteredAmount <= _kMaxAdditionalCharge;
+    return _enteredAmount > 0 &&
+        _enteredAmount <= _kMaxAdditionalCharge &&
+        _reasonController.text.trim().isNotEmpty;
   }
 
   void _addQuickAmount(int delta) {
@@ -366,9 +368,9 @@ class _AdditionalChargeSheetState
 
                       const SizedBox(height: AppSpacing.sm),
 
-                      // 3. Reason input (Optional, max 300 chars)
+                      // 3. Reason input (Mandatory, max 300 chars)
                       Text(
-                        'Reason for Additional Charge (Optional)',
+                        'Reason for Additional Charge *',
                         style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                               fontWeight: FontWeight.w600,
                               color: AppColors.textPrimary,
@@ -381,7 +383,10 @@ class _AdditionalChargeSheetState
                         maxLength: 300,
                         onChanged: (_) => setState(() {}),
                         validator: (value) {
-                          if (value != null && value.trim().length > 300) {
+                          if (value == null || value.trim().isEmpty) {
+                            return 'Reason is required';
+                          }
+                          if (value.trim().length > 300) {
                             return 'Reason cannot exceed 300 characters';
                           }
                           return null;

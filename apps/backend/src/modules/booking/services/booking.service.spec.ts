@@ -379,6 +379,7 @@ describe('BookingService creation', () => {
 
     const result = await service.proposeAdditionalCharge(techUser, booking.id, {
       amount: 75,
+      reason: 'Capacitor damaged',
     });
 
     expect(result.status).toBe(BookingStatus.PRICE_REVISION_PENDING);
@@ -389,7 +390,7 @@ describe('BookingService creation', () => {
         revisedAmount: 275,
         additionalAmount: 75,
         description: undefined,
-        note: undefined,
+        note: 'Capacitor damaged',
       }),
       techUser.userId,
     );
@@ -409,7 +410,10 @@ describe('BookingService creation', () => {
     } as never);
 
     await expect(
-      service.proposeAdditionalCharge(techUser, booking.id, { amount: 50 }),
+      service.proposeAdditionalCharge(techUser, booking.id, {
+        amount: 50,
+        reason: 'Extra wire required',
+      }),
     ).rejects.toThrow('already been requested');
   });
 

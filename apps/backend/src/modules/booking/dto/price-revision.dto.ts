@@ -1,6 +1,15 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsNumber, IsOptional, IsPositive, IsString, Max, MaxLength, Min } from 'class-validator';
+import {
+  IsNotEmpty,
+  IsNumber,
+  IsOptional,
+  IsPositive,
+  IsString,
+  Max,
+  MaxLength,
+  Min,
+} from 'class-validator';
 
 // ── Additional Charge & Price Revision DTOs ───────────────────────────────────
 
@@ -29,14 +38,14 @@ export class ProposeAdditionalChargeDto {
   @MaxLength(100, { message: 'Description cannot exceed 100 characters' })
   description?: string;
 
-  @ApiPropertyOptional({
+  @ApiProperty({
     example: 'Capacitor damaged due to power fluctuation',
-    description: 'Optional reason for the additional charge (max 300 characters)',
+    description: 'Mandatory reason for the additional charge (max 300 characters)',
   })
-  @IsOptional()
+  @IsNotEmpty({ message: 'Reason is required' })
   @IsString({ message: 'Reason must be a string' })
   @MaxLength(300, { message: 'Reason cannot exceed 300 characters' })
-  reason?: string;
+  reason!: string;
 }
 
 export class ProposeRevisionDto {

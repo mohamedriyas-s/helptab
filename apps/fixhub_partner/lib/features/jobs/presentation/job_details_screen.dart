@@ -571,7 +571,7 @@ class _JobDetailsBodyState extends ConsumerState<_JobDetailsBody> {
                                   ),
                                   const SizedBox(height: 2),
                                   Text(
-                                    'Customer approved additional charges. Revised total is ₹${_fmtAmt(job.totalAmount)}. You may proceed with the work.',
+                                    'Customer approved additional charges. Revised total is ₹${_fmtAmt(job.effectiveAmount)}. You may proceed with the work.',
                                     style: const TextStyle(
                                       fontSize: 12,
                                       color: AppColors.textSecondary,

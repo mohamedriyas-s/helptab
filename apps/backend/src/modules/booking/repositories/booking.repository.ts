@@ -358,8 +358,11 @@ export class BookingRepository {
       include: { subService: true },
     });
 
-    const baseAmount = Number(booking.subService?.basePrice || booking.totalAmount);
-    const newTotal = baseAmount + data.finalAdditionalAmount;
+    const baseWithFee =
+      booking.subService?.basePrice != null
+        ? Number(booking.subService.basePrice) + Number(booking.platformFee ?? 0)
+        : Number(booking.totalAmount);
+    const newTotal = baseWithFee + data.finalAdditionalAmount;
     const isCash = data.paymentMethod === 'CASH';
     const isZeroExtra = data.finalAdditionalAmount === 0;
 

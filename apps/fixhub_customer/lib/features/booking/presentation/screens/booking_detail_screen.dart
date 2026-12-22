@@ -269,40 +269,93 @@ class BookingDetailScreen extends ConsumerWidget {
                       style: Theme.of(context).textTheme.titleLarge,
                     ),
                     const SizedBox(height: AppSpacing.sm),
-                    if (booking.platformFee > 0) ...[
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(
-                            'Base Service Price',
-                            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                                  color: AppColors.textSecondary,
+                    Builder(
+                      builder: (context) {
+                        final extraCharge = (booking.finalAdditionalAmount ?? 0) > 0
+                            ? booking.finalAdditionalAmount!
+                            : 0.0;
+                        final basePrice = (booking.totalAmount -
+                                booking.platformFee -
+                                extraCharge)
+                            .clamp(0, double.infinity)
+                            .toDouble();
+                        final showBreakdown =
+                            booking.platformFee > 0 || extraCharge > 0;
+                        if (!showBreakdown) return const SizedBox.shrink();
+                        return Column(
+                          children: [
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Text(
+                                  'Base Service Price',
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .bodyMedium
+                                      ?.copyWith(
+                                        color: AppColors.textSecondary,
+                                      ),
                                 ),
-                          ),
-                          Text(
-                            '₹${_fmtBookingAmt((booking.totalAmount - booking.platformFee).clamp(0, double.infinity).toDouble())}',
-                            style: Theme.of(context).textTheme.bodyMedium,
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: AppSpacing.xs),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(
-                            'Platform Fee',
-                            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                                  color: AppColors.textSecondary,
+                                Text(
+                                  '₹${_fmtBookingAmt(basePrice)}',
+                                  style: Theme.of(context).textTheme.bodyMedium,
                                 ),
-                          ),
-                          Text(
-                            '₹${_fmtBookingAmt(booking.platformFee)}',
-                            style: Theme.of(context).textTheme.bodyMedium,
-                          ),
-                        ],
-                      ),
-                      const Divider(height: AppSpacing.md, color: AppColors.divider),
-                    ],
+                              ],
+                            ),
+                            if (booking.platformFee > 0) ...[
+                              const SizedBox(height: AppSpacing.xs),
+                              Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Text(
+                                    'Platform Fee',
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .bodyMedium
+                                        ?.copyWith(
+                                          color: AppColors.textSecondary,
+                                        ),
+                                  ),
+                                  Text(
+                                    '₹${_fmtBookingAmt(booking.platformFee)}',
+                                    style:
+                                        Theme.of(context).textTheme.bodyMedium,
+                                  ),
+                                ],
+                              ),
+                            ],
+                            if (extraCharge > 0) ...[
+                              const SizedBox(height: AppSpacing.xs),
+                              Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Text(
+                                    'Additional Charge',
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .bodyMedium
+                                        ?.copyWith(
+                                          color: AppColors.textSecondary,
+                                        ),
+                                  ),
+                                  Text(
+                                    '₹${_fmtBookingAmt(extraCharge)}',
+                                    style:
+                                        Theme.of(context).textTheme.bodyMedium,
+                                  ),
+                                ],
+                              ),
+                            ],
+                            const Divider(
+                              height: AppSpacing.md,
+                              color: AppColors.divider,
+                            ),
+                          ],
+                        );
+                      },
+                    ),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [

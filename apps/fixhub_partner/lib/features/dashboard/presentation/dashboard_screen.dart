@@ -589,7 +589,7 @@ class _ActiveJobCard extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                '₹${job.totalAmount.toStringAsFixed(0)}',
+                '₹${(job.subService.basePrice ?? job.totalAmount).toStringAsFixed(0)}',
                 style: Theme.of(context).textTheme.headlineSmall?.copyWith(
                   color: AppColors.primary,
                   fontWeight: FontWeight.w700,

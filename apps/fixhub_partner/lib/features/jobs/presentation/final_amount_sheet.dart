@@ -127,7 +127,10 @@ class _FinalAmountSheetState extends ConsumerState<FinalAmountSheet> {
     );
 
     if (confirmed != true || !mounted) return;
+    await _submitFinalize(amount, paymentMethod);
+  }
 
+  Future<void> _submitFinalize(double amount, String paymentMethod) async {
     setState(() => _isLoading = true);
     try {
       await ref.read(activeJobProvider.notifier).finalizeAmount(
@@ -197,7 +200,7 @@ class _FinalAmountSheetState extends ConsumerState<FinalAmountSheet> {
           ),
           const SizedBox(height: AppSpacing.xs),
           Text(
-            'Sense and adjust the final actual additional amount before completing work.',
+            'Review and adjust the final additional amount before completing work.',
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
                   color: AppColors.textSecondary,
                 ),
@@ -276,26 +279,35 @@ class _FinalAmountSheetState extends ConsumerState<FinalAmountSheet> {
           ),
           const SizedBox(height: AppSpacing.md),
 
-          // Button 1: Pay on Cash (Directly beneath amount field)
-          FpButton(
-            label: '💵 Pay on Cash',
-            variant: FpButtonVariant.secondary,
-            isLoading: _isLoading,
-            onPressed: (_isLoading || _enteredAmount > 15000)
-                ? null
-                : () => _confirmAndFinalize('CASH'),
-          ),
-          const SizedBox(height: AppSpacing.sm),
+          if (_enteredAmount == 0)
+            FpButton(
+              label: 'Complete Job (No Extra Charge)',
+              variant: FpButtonVariant.primary,
+              isLoading: _isLoading,
+              onPressed: _isLoading ? null : () => _submitFinalize(0, 'CASH'),
+            )
+          else ...[
+            // Button 1: Pay on Cash (Directly beneath amount field)
+            FpButton(
+              label: '💵 Pay on Cash',
+              variant: FpButtonVariant.secondary,
+              isLoading: _isLoading,
+              onPressed: (_isLoading || _enteredAmount > 15000)
+                  ? null
+                  : () => _confirmAndFinalize('CASH'),
+            ),
+            const SizedBox(height: AppSpacing.sm),
 
-          // Button 2: Request Online Payment
-          FpButton(
-            label: '💳 Request Online Payment',
-            variant: FpButtonVariant.primary,
-            isLoading: _isLoading,
-            onPressed: (_isLoading || _enteredAmount > 15000)
-                ? null
-                : () => _confirmAndFinalize('ONLINE'),
-          ),
+            // Button 2: Request Online Payment
+            FpButton(
+              label: '💳 Request Online Payment',
+              variant: FpButtonVariant.primary,
+              isLoading: _isLoading,
+              onPressed: (_isLoading || _enteredAmount > 15000)
+                  ? null
+                  : () => _confirmAndFinalize('ONLINE'),
+            ),
+          ],
         ],
       ),
     ),
