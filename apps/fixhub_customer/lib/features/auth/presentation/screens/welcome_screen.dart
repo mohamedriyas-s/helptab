@@ -64,18 +64,13 @@ class _WelcomeScreenState extends State<WelcomeScreen>
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Container(
-                      width: 104,
-                      height: 104,
-                      padding: const EdgeInsets.all(20),
-                      decoration: BoxDecoration(
-                        color: AppColors.elevatedSurface,
-                        borderRadius: BorderRadius.circular(24),
-                        border: Border.all(color: AppColors.border),
-                      ),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(24),
                       child: Image.asset(
-                        'assets/images/logo_icon.png',
-                        fit: BoxFit.contain,
+                        'assets/images/app_icon.png',
+                        width: 112,
+                        height: 112,
+                        fit: BoxFit.cover,
                       ),
                     ),
                     const SizedBox(height: AppSpacing.lg),
@@ -132,18 +127,18 @@ class _WelcomeScreenState extends State<WelcomeScreen>
                         const SizedBox(height: AppSpacing.lg),
 
                         // Trust badges
-                        Row(
+                        const Wrap(
+                          spacing: AppSpacing.xs,
+                          runSpacing: AppSpacing.xs,
                           children: [
                             _TrustBadge(
                               icon: Icons.verified_rounded,
                               label: 'Verified',
                             ),
-                            const SizedBox(width: AppSpacing.xs),
                             _TrustBadge(
                               icon: Icons.star_rounded,
                               label: '4.8 Rated',
                             ),
-                            const SizedBox(width: AppSpacing.xs),
                             _TrustBadge(
                               icon: Icons.shield_rounded,
                               label: '30-day Warranty',
