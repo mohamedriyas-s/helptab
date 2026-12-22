@@ -7,10 +7,14 @@ import * as React from 'react';
 import { toast } from 'sonner';
 
 import { DataTable, SortableHeader } from '@/components/data-table/data-table';
-import { Avatar, Badge, Button, Dialog,Drawer, Separator  } from '@/components/ui';
-import { useCreateCustomer,useCustomers, useUpdateCustomerStatus  } from '@/lib/api/queries/use-customers';
+import { Avatar, Badge, Button, Dialog, Drawer, Separator } from '@/components/ui';
+import {
+  useCreateCustomer,
+  useCustomers,
+  useUpdateCustomerStatus,
+} from '@/lib/api/queries/use-customers';
 import type { Customer } from '@/lib/types';
-import { formatCurrency,formatDate } from '@/lib/utils';
+import { formatCurrency, formatDate } from '@/lib/utils';
 
 function CreateCustomerDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [name, setName] = React.useState('');
@@ -50,8 +54,14 @@ function CreateCustomerDialog({ open, onClose }: { open: boolean; onClose: () =>
     <Dialog open={open} onClose={onClose} title="Add New Customer">
       <div className="space-y-4">
         <div>
-          <label className="text-sm font-medium text-[#374151] mb-1 block">Full Name</label>
+          <label
+            htmlFor="customer-full-name"
+            className="text-sm font-medium text-[#374151] mb-1 block"
+          >
+            Full Name
+          </label>
           <input
+            id="customer-full-name"
             type="text"
             className="w-full rounded-lg border border-[#E5E7EB] bg-[#F8F8F7] px-3 py-2 text-sm text-[#374151] focus:outline-none focus:ring-2 focus:ring-[#6F7F5F33]"
             placeholder="Jane Doe"
@@ -60,8 +70,11 @@ function CreateCustomerDialog({ open, onClose }: { open: boolean; onClose: () =>
           />
         </div>
         <div>
-          <label className="text-sm font-medium text-[#374151] mb-1 block">Email Address</label>
+          <label htmlFor="customer-email" className="text-sm font-medium text-[#374151] mb-1 block">
+            Email Address
+          </label>
           <input
+            id="customer-email"
             type="email"
             className="w-full rounded-lg border border-[#E5E7EB] bg-[#F8F8F7] px-3 py-2 text-sm text-[#374151] focus:outline-none focus:ring-2 focus:ring-[#6F7F5F33]"
             placeholder="jane@example.com"
@@ -70,10 +83,11 @@ function CreateCustomerDialog({ open, onClose }: { open: boolean; onClose: () =>
           />
         </div>
         <div>
-          <label className="text-sm font-medium text-[#374151] mb-1 block">
+          <label htmlFor="customer-phone" className="text-sm font-medium text-[#374151] mb-1 block">
             Phone Number (Optional)
           </label>
           <input
+            id="customer-phone"
             type="text"
             className="w-full rounded-lg border border-[#E5E7EB] bg-[#F8F8F7] px-3 py-2 text-sm text-[#374151] focus:outline-none focus:ring-2 focus:ring-[#6F7F5F33]"
             placeholder="+919876543210"

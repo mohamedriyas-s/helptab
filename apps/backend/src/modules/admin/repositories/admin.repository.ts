@@ -218,11 +218,24 @@ export class AdminRepository {
   }
 
   async listTechnicians(query: TechnicianQueryDto) {
-    const where: Prisma.TechnicianWhereInput = {
-      ...(query.verificationStatus && { verificationStatus: query.verificationStatus }),
-      ...(query.isAvailable !== undefined && { isAvailable: query.isAvailable }),
-      ...(query.isActive !== undefined && { user: { isActive: query.isActive } }),
-      ...(query.search && {
+    const andConditions: Prisma.TechnicianWhereInput[] = [];
+
+    if (query.verificationStatus) {
+      andConditions.push({ verificationStatus: query.verificationStatus });
+    }
+    if (query.isAvailable === true) {
+      andConditions.push({ isAvailable: true, user: { isActive: true } });
+    } else if (query.isAvailable === false) {
+      andConditions.push({ OR: [{ isAvailable: false }, { user: { isActive: false } }] });
+    }
+    if (query.isActive !== undefined) {
+      andConditions.push({ user: { isActive: query.isActive } });
+    }
+    if (query.serviceAreaId) {
+      andConditions.push({ serviceAreas: { some: { serviceAreaId: query.serviceAreaId } } });
+    }
+    if (query.search) {
+      andConditions.push({
         user: {
           OR: [
             { name: { contains: query.search, mode: 'insensitive' } },
@@ -230,8 +243,11 @@ export class AdminRepository {
             { phone: { contains: query.search } },
           ],
         },
-      }),
-    };
+      });
+    }
+
+    const where: Prisma.TechnicianWhereInput =
+      andConditions.length > 0 ? { AND: andConditions } : {};
 
     const sortBy = this.technicianSortField(query.sortBy);
 
@@ -258,6 +274,16 @@ export class AdminRepository {
               phone: true,
               isActive: true,
               createdAt: true,
+            },
+          },
+          serviceAreas: {
+            include: {
+              serviceArea: {
+                select: {
+                  id: true,
+                  name: true,
+                },
+              },
             },
           },
           _count: { select: { bookings: true } },

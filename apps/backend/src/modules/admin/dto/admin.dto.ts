@@ -14,6 +14,7 @@ import {
   IsPositive,
   IsString,
   IsUUID,
+  Matches,
   MaxLength,
   Min,
 } from 'class-validator';
@@ -28,6 +29,11 @@ export class CustomerQueryDto extends PaginationDto {
   )
   @IsBoolean()
   isActive?: boolean;
+
+  @ApiPropertyOptional({ description: 'Filter by assigned service area ID' })
+  @IsOptional()
+  @IsUUID()
+  serviceAreaId?: string;
 }
 
 export class TechnicianQueryDto extends PaginationDto {
@@ -51,6 +57,11 @@ export class TechnicianQueryDto extends PaginationDto {
   )
   @IsBoolean()
   isActive?: boolean;
+
+  @ApiPropertyOptional({ description: 'Filter by assigned service area ID' })
+  @IsOptional()
+  @IsUUID()
+  serviceAreaId?: string;
 }
 
 export class UpdateUserStatusDto {
@@ -100,7 +111,11 @@ export class CreateTechnicianDto {
 
   @ApiPropertyOptional({ example: '9876543210' })
   @IsOptional()
+  @Transform(({ value }) =>
+    typeof value === 'string' && value.trim() === '' ? undefined : value?.trim(),
+  )
   @IsString()
+  @Matches(/^\d{10}$/, { message: 'Phone number must be 10 digits' })
   phone?: string;
 
   @ApiPropertyOptional({ example: 'ravi@example.com' })
@@ -393,4 +408,9 @@ export class CouponQueryDto extends PaginationDto {
   )
   @IsBoolean()
   isActive?: boolean;
+
+  @ApiPropertyOptional({ description: 'Filter by assigned service area ID' })
+  @IsOptional()
+  @IsUUID()
+  serviceAreaId?: string;
 }

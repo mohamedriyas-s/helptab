@@ -410,6 +410,7 @@ export interface TechnicianQueryParams extends PaginationParams {
   verificationStatus?: VerificationStatus;
   isAvailable?: boolean;
   isActive?: boolean;
+  serviceAreaId?: string;
 }
 
 export interface CustomerQueryParams extends PaginationParams {

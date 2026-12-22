@@ -51,12 +51,15 @@ apiClient.interceptors.response.use(
     const originalRequest = error.config as InternalAxiosRequestConfig & { _retry?: boolean };
 
     if (error.response?.status === 401 && originalRequest && !originalRequest._retry) {
-      // If the refresh itself fails, log out
+      // Do not attempt token refresh on login or refresh requests
       if (
         originalRequest.url?.includes(endpoints.auth.refresh) ||
+        originalRequest.url?.includes(endpoints.auth.adminLogin) ||
         (originalRequest as any)._isRefreshRequest
       ) {
-        redirectToLogin();
+        if (!originalRequest.url?.includes(endpoints.auth.adminLogin)) {
+          redirectToLogin();
+        }
         return Promise.reject(error);
       }
 

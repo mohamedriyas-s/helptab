@@ -23,6 +23,20 @@ type LoginForm = z.infer<typeof loginSchema>;
 
 export default function LoginPage() {
   const router = useRouter();
+  const [hydrated, setHydrated] = React.useState(false);
+  const [cooldownSeconds, setCooldownSeconds] = React.useState(0);
+
+  React.useEffect(() => {
+    setHydrated(true);
+  }, []);
+
+  React.useEffect(() => {
+    if (cooldownSeconds <= 0) return;
+    const timer = setInterval(() => {
+      setCooldownSeconds((prev) => (prev > 1 ? prev - 1 : 0));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [cooldownSeconds]);
 
   const form = useForm<LoginForm>({
     resolver: zodResolver(loginSchema),
@@ -40,12 +54,22 @@ export default function LoginPage() {
       router.push('/');
     },
     onError: (error: AxiosError<{ message?: string }>) => {
-      toast.error(
-        error?.response?.data?.message ||
-          (error?.response
-            ? 'Invalid credentials. Please try again.'
-            : 'Unable to connect to backend server.'),
-      );
+      if (error?.response?.status === 429) {
+        const retryAfter = Number(error.response.headers?.['retry-after']);
+        setCooldownSeconds(Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : 60);
+        toast.error('Too many failed attempts. Please try again later.', { id: 'login-error' });
+        return;
+      }
+
+      const rawMessage = error?.response?.data?.message;
+      const message =
+        (typeof rawMessage === 'string' && !rawMessage.startsWith('ThrottlerException')
+          ? rawMessage
+          : null) ||
+        (error?.response
+          ? 'Invalid credentials. Please try again.'
+          : 'Unable to connect to backend server.');
+      toast.error(message, { id: 'login-error' });
     },
   });
 
@@ -64,7 +88,14 @@ export default function LoginPage() {
             <p className="text-sm text-[#9CA3AF]">Admin Operations Console</p>
           </div>
 
-          <form onSubmit={form.handleSubmit((d) => loginMutation.mutate(d))} className="space-y-4">
+          <form
+            method="post"
+            onSubmit={form.handleSubmit((d) => {
+              if (cooldownSeconds > 0) return;
+              loginMutation.mutate(d);
+            })}
+            className="space-y-4"
+          >
             <div>
               <h2 className="text-base font-semibold text-[#111827]">Sign in</h2>
               <p className="mt-0.5 text-sm text-[#6B7280]">Enter your admin credentials</p>
@@ -82,8 +113,13 @@ export default function LoginPage() {
               error={form.formState.errors.password?.message}
               {...form.register('password')}
             />
-            <Button type="submit" className="w-full" loading={loginMutation.isPending}>
-              Sign in
+            <Button
+              type="submit"
+              className="w-full"
+              loading={loginMutation.isPending}
+              disabled={!hydrated || cooldownSeconds > 0}
+            >
+              {cooldownSeconds > 0 ? `Try again in ${cooldownSeconds}s` : 'Sign in'}
             </Button>
           </form>
         </div>

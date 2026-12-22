@@ -8,6 +8,7 @@ import { toast } from 'sonner';
 
 import { DataTable, SortableHeader } from '@/components/data-table/data-table';
 import { Avatar, Badge, Button, Dialog, Select } from '@/components/ui';
+import { useServiceAreas } from '@/lib/api/queries/use-service-areas';
 import {
   useCreateTechnician,
   useTechnicians,
@@ -44,15 +45,21 @@ function CreateTechnicianDialog({ open, onClose }: { open: boolean; onClose: () 
     }
   }, [open]);
 
+  const trimmedPhone = phone.trim();
+  const isPhoneInvalid = trimmedPhone.length > 0 && !/^\d{10}$/.test(trimmedPhone);
+
   const handleCreate = () => {
-    if (!name.trim() || (!email.trim() && !phone.trim())) {
+    if (!name.trim() || (!email.trim() && !trimmedPhone)) {
       return toast.error('Name and email (or phone) are required');
+    }
+    if (isPhoneInvalid) {
+      return toast.error('Enter a valid 10-digit mobile number');
     }
     createMutation.mutate(
       {
         name: name.trim(),
         email: email.trim() || undefined,
-        phone: phone.trim() || undefined,
+        phone: trimmedPhone || undefined,
       },
       {
         onSuccess: () => {
@@ -68,8 +75,11 @@ function CreateTechnicianDialog({ open, onClose }: { open: boolean; onClose: () 
     <Dialog open={open} onClose={onClose} title="Add New Technician">
       <div className="space-y-4">
         <div>
-          <label className="text-sm font-medium text-[#374151] mb-1 block">Full Name</label>
+          <label htmlFor="tech-full-name" className="text-sm font-medium text-[#374151] mb-1 block">
+            Full Name
+          </label>
           <input
+            id="tech-full-name"
             type="text"
             className="w-full rounded-lg border border-[#E5E7EB] bg-[#F8F8F7] px-3 py-2 text-sm text-[#374151] focus:outline-none focus:ring-2 focus:ring-[#6F7F5F33]"
             placeholder="John Doe"
@@ -78,8 +88,11 @@ function CreateTechnicianDialog({ open, onClose }: { open: boolean; onClose: () 
           />
         </div>
         <div>
-          <label className="text-sm font-medium text-[#374151] mb-1 block">Email Address</label>
+          <label htmlFor="tech-email" className="text-sm font-medium text-[#374151] mb-1 block">
+            Email Address
+          </label>
           <input
+            id="tech-email"
             type="email"
             className="w-full rounded-lg border border-[#E5E7EB] bg-[#F8F8F7] px-3 py-2 text-sm text-[#374151] focus:outline-none focus:ring-2 focus:ring-[#6F7F5F33]"
             placeholder="john@example.com"
@@ -88,16 +101,21 @@ function CreateTechnicianDialog({ open, onClose }: { open: boolean; onClose: () 
           />
         </div>
         <div>
-          <label className="text-sm font-medium text-[#374151] mb-1 block">
+          <label htmlFor="tech-phone" className="text-sm font-medium text-[#374151] mb-1 block">
             Phone Number (Optional)
           </label>
           <input
-            type="text"
+            id="tech-phone"
+            type="tel"
+            inputMode="numeric"
             className="w-full rounded-lg border border-[#E5E7EB] bg-[#F8F8F7] px-3 py-2 text-sm text-[#374151] focus:outline-none focus:ring-2 focus:ring-[#6F7F5F33]"
-            placeholder="+919876543210"
+            placeholder="9876543210"
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
           />
+          {isPhoneInvalid && (
+            <p className="mt-1 text-xs text-[#EF4444]">Enter a valid 10-digit mobile number</p>
+          )}
         </div>
         <div className="flex justify-end gap-2 pt-2">
           <Button variant="secondary" onClick={onClose}>
@@ -107,7 +125,7 @@ function CreateTechnicianDialog({ open, onClose }: { open: boolean; onClose: () 
             variant="primary"
             onClick={handleCreate}
             loading={createMutation.isPending}
-            disabled={!name.trim() || (!email.trim() && !phone.trim())}
+            disabled={!name.trim() || (!email.trim() && !trimmedPhone) || isPhoneInvalid}
           >
             Create Technician
           </Button>
@@ -153,13 +171,27 @@ export default function TechniciansPage() {
   const [limit] = React.useState(20);
   const [verificationFilter, setVerificationFilter] = React.useState('');
   const [availabilityFilter, setAvailabilityFilter] = React.useState('');
+  const [areaFilter, setAreaFilter] = React.useState('');
   const [createDialogOpen, setCreateDialogOpen] = React.useState(false);
+
+  const { data: serviceAreasData } = useServiceAreas({ limit: 100 });
+  const areaOptions = React.useMemo(
+    () => [
+      { label: 'All Areas', value: '' },
+      ...(serviceAreasData?.items ?? []).map((area) => ({
+        label: area.name,
+        value: area.id,
+      })),
+    ],
+    [serviceAreasData],
+  );
 
   const { data, isLoading } = useTechnicians({
     page,
     limit,
     verificationStatus: (verificationFilter as VerificationStatus | undefined) || undefined,
     isAvailable: availabilityFilter === '' ? undefined : availabilityFilter === 'true',
+    serviceAreaId: areaFilter || undefined,
     sortBy: 'createdAt',
     sortOrder: 'desc',
   });
@@ -350,6 +382,16 @@ export default function TechniciansPage() {
                 setPage(1);
               }}
               className="w-[160px]"
+              placeholder=""
+            />
+            <Select
+              options={areaOptions}
+              value={areaFilter}
+              onChange={(e) => {
+                setAreaFilter(e.target.value);
+                setPage(1);
+              }}
+              className="w-[170px]"
               placeholder=""
             />
           </>

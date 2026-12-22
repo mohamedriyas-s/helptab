@@ -1,13 +1,19 @@
 'use client';
 
-import * as React from 'react';
 import type { ColumnDef } from '@tanstack/react-table';
-import { usePricingRules, useCreatePricingRule, useUpdatePricingRule, useDeletePricingRule } from '@/lib/api/queries/use-pricing';
+import * as React from 'react';
+import { toast } from 'sonner';
+
+import { DataTable } from '@/components/data-table/data-table';
+import { Badge, Button, Dialog } from '@/components/ui';
+import {
+  useCreatePricingRule,
+  useDeletePricingRule,
+  usePricingRules,
+  useUpdatePricingRule,
+} from '@/lib/api/queries/use-pricing';
 import type { PricingRule } from '@/lib/types';
 import { formatCurrency, formatDate } from '@/lib/utils';
-import { Badge, Button, Dialog } from '@/components/ui';
-import { DataTable } from '@/components/data-table/data-table';
-import { toast } from 'sonner';
 
 function PricingRuleDialog({
   open,
@@ -32,8 +38,12 @@ function PricingRuleDialog({
       setLabel(rule?.label ?? '');
       setBaseFee(rule?.baseFee ? String(rule.baseFee) : '');
       setTaxPercent(rule?.taxPercent ? String(rule.taxPercent) : '');
-      setCancellationFeePercent(rule?.cancellationFeePercent ? String(rule.cancellationFeePercent) : '');
-      setCancellationWindowMins(rule?.cancellationWindowMins ? String(rule.cancellationWindowMins) : '');
+      setCancellationFeePercent(
+        rule?.cancellationFeePercent ? String(rule.cancellationFeePercent) : '',
+      );
+      setCancellationWindowMins(
+        rule?.cancellationWindowMins ? String(rule.cancellationWindowMins) : '',
+      );
     }
   }, [open, rule]);
 
@@ -59,19 +69,16 @@ function PricingRuleDialog({
             onClose();
           },
           onError: () => toast.error('Failed to update pricing rule'),
-        }
+        },
       );
     } else {
-      createMutation.mutate(
-        payload,
-        {
-          onSuccess: () => {
-            toast.success('Pricing rule created');
-            onClose();
-          },
-          onError: () => toast.error('Failed to create pricing rule'),
-        }
-      );
+      createMutation.mutate(payload, {
+        onSuccess: () => {
+          toast.success('Pricing rule created');
+          onClose();
+        },
+        onError: () => toast.error('Failed to create pricing rule'),
+      });
     }
   };
 
@@ -81,8 +88,11 @@ function PricingRuleDialog({
     <Dialog open={open} onClose={onClose} title={rule ? 'Edit Pricing Rule' : 'New Pricing Rule'}>
       <div className="space-y-4">
         <div>
-          <label className="text-sm font-medium text-[#374151] mb-1 block">Label</label>
+          <label htmlFor="pricing-label" className="text-sm font-medium text-[#374151] mb-1 block">
+            Label
+          </label>
           <input
+            id="pricing-label"
             type="text"
             className="w-full rounded-lg border border-[#E5E7EB] bg-[#F8F8F7] px-3 py-2 text-sm text-[#374151] focus:outline-none focus:ring-2 focus:ring-[#6F7F5F33]"
             placeholder="Default Tier"
@@ -92,8 +102,14 @@ function PricingRuleDialog({
         </div>
         <div className="grid grid-cols-2 gap-4">
           <div>
-            <label className="text-sm font-medium text-[#374151] mb-1 block">Base Fee (in cents)</label>
+            <label
+              htmlFor="pricing-base-fee"
+              className="text-sm font-medium text-[#374151] mb-1 block"
+            >
+              Base Fee (in cents)
+            </label>
             <input
+              id="pricing-base-fee"
               type="number"
               className="w-full rounded-lg border border-[#E5E7EB] bg-[#F8F8F7] px-3 py-2 text-sm text-[#374151] focus:outline-none focus:ring-2 focus:ring-[#6F7F5F33]"
               placeholder="e.g. 5000 for $50"
@@ -102,8 +118,14 @@ function PricingRuleDialog({
             />
           </div>
           <div>
-            <label className="text-sm font-medium text-[#374151] mb-1 block">Tax %</label>
+            <label
+              htmlFor="pricing-tax-percent"
+              className="text-sm font-medium text-[#374151] mb-1 block"
+            >
+              Tax %
+            </label>
             <input
+              id="pricing-tax-percent"
               type="number"
               className="w-full rounded-lg border border-[#E5E7EB] bg-[#F8F8F7] px-3 py-2 text-sm text-[#374151] focus:outline-none focus:ring-2 focus:ring-[#6F7F5F33]"
               placeholder="18"
@@ -112,8 +134,14 @@ function PricingRuleDialog({
             />
           </div>
           <div>
-            <label className="text-sm font-medium text-[#374151] mb-1 block">Cancel Fee % (Optional)</label>
+            <label
+              htmlFor="pricing-cancel-fee"
+              className="text-sm font-medium text-[#374151] mb-1 block"
+            >
+              Cancel Fee % (Optional)
+            </label>
             <input
+              id="pricing-cancel-fee"
               type="number"
               className="w-full rounded-lg border border-[#E5E7EB] bg-[#F8F8F7] px-3 py-2 text-sm text-[#374151] focus:outline-none focus:ring-2 focus:ring-[#6F7F5F33]"
               placeholder="10"
@@ -122,8 +150,14 @@ function PricingRuleDialog({
             />
           </div>
           <div>
-            <label className="text-sm font-medium text-[#374151] mb-1 block">Cancel Window (Mins)</label>
+            <label
+              htmlFor="pricing-cancel-window"
+              className="text-sm font-medium text-[#374151] mb-1 block"
+            >
+              Cancel Window (Mins)
+            </label>
             <input
+              id="pricing-cancel-window"
               type="number"
               className="w-full rounded-lg border border-[#E5E7EB] bg-[#F8F8F7] px-3 py-2 text-sm text-[#374151] focus:outline-none focus:ring-2 focus:ring-[#6F7F5F33]"
               placeholder="120"
@@ -133,7 +167,9 @@ function PricingRuleDialog({
           </div>
         </div>
         <div className="flex justify-end gap-2 pt-2">
-          <Button variant="secondary" onClick={onClose}>Cancel</Button>
+          <Button variant="secondary" onClick={onClose}>
+            Cancel
+          </Button>
           <Button variant="primary" onClick={handleSave} loading={isPending}>
             {rule ? 'Save Changes' : 'Create Rule'}
           </Button>
@@ -172,7 +208,9 @@ export default function PricingPage() {
     {
       id: 'baseFee',
       header: 'Base Fee',
-      cell: ({ row }) => <span className="text-[#374151]">{formatCurrency(row.original.baseFee)}</span>,
+      cell: ({ row }) => (
+        <span className="text-[#374151]">{formatCurrency(row.original.baseFee)}</span>
+      ),
       size: 100,
     },
     {
@@ -186,8 +224,13 @@ export default function PricingPage() {
       header: 'Cancellation Settings',
       cell: ({ row }) => (
         <div className="text-xs text-[#6B7280]">
-          Fee: {row.original.cancellationFeePercent ? `${row.original.cancellationFeePercent}%` : 'N/A'}<br/>
-          Window: {row.original.cancellationWindowMins ? `${row.original.cancellationWindowMins} mins` : 'N/A'}
+          Fee:{' '}
+          {row.original.cancellationFeePercent ? `${row.original.cancellationFeePercent}%` : 'N/A'}
+          <br />
+          Window:{' '}
+          {row.original.cancellationWindowMins
+            ? `${row.original.cancellationWindowMins} mins`
+            : 'N/A'}
         </div>
       ),
       size: 200,
@@ -209,11 +252,7 @@ export default function PricingPage() {
         const rule = row.original;
         return (
           <div className="flex gap-2">
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => handleEdit(rule)}
-            >
+            <Button variant="secondary" size="sm" onClick={() => handleEdit(rule)}>
               Edit
             </Button>
             <Button
@@ -222,7 +261,10 @@ export default function PricingPage() {
               onClick={() =>
                 updateMutation.mutate(
                   { id: rule.id, payload: { isActive: !rule.isActive } },
-                  { onSuccess: () => toast.success(rule.isActive ? 'Rule disabled' : 'Rule enabled') }
+                  {
+                    onSuccess: () =>
+                      toast.success(rule.isActive ? 'Rule disabled' : 'Rule enabled'),
+                  },
                 )
               }
             >
@@ -263,11 +305,7 @@ export default function PricingPage() {
         </Button>
       </div>
 
-      <DataTable
-        columns={columns}
-        data={rules ?? []}
-        loading={isLoading}
-      />
+      <DataTable columns={columns} data={rules ?? []} loading={isLoading} />
 
       <PricingRuleDialog
         open={dialogOpen}

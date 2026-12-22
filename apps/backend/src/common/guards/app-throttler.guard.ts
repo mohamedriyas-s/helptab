@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { ThrottlerGuard } from '@nestjs/throttler';
+import { ThrottlerException, ThrottlerGuard } from '@nestjs/throttler';
 
 /**
  * Custom ThrottlerGuard that tracks rate limits by both client IP and
@@ -27,5 +27,9 @@ export class AppThrottlerGuard extends ThrottlerGuard {
     }
 
     return String(ip);
+  }
+
+  protected async throwThrottlingException(): Promise<void> {
+    throw new ThrottlerException('Too many failed attempts. Please try again later.');
   }
 }
