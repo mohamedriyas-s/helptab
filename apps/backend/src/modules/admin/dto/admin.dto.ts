@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { CouponType, PaymentStatus, VerificationStatus } from '@prisma/client';
+import { CouponType, DocumentType, PaymentStatus, VerificationStatus } from '@prisma/client';
 import { Transform, Type } from 'class-transformer';
 import {
   IsBoolean,
@@ -15,6 +15,7 @@ import {
   IsString,
   IsUUID,
   Matches,
+  Max,
   MaxLength,
   Min,
 } from 'class-validator';
@@ -122,6 +123,31 @@ export class CreateTechnicianDto {
   @IsOptional()
   @IsEmail()
   email?: string;
+}
+
+export const ADMIN_MAX_KYC_DOCUMENT_SIZE_BYTES = 5 * 1024 * 1024; // 5MB
+
+export class AdminUploadDocumentDto {
+  @ApiProperty({ enum: DocumentType, example: DocumentType.AADHAAR })
+  @IsEnum(DocumentType)
+  documentType!: DocumentType;
+
+  @ApiProperty({ example: 'aadhaar.jpg' })
+  @IsString()
+  @MaxLength(255)
+  fileName!: string;
+
+  @ApiProperty({ example: 'image/jpeg' })
+  @IsString()
+  contentType!: string;
+
+  @ApiPropertyOptional({ example: 1048576, description: 'File size in bytes (max 5MB)' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(ADMIN_MAX_KYC_DOCUMENT_SIZE_BYTES, { message: 'Document size must not exceed 5MB' })
+  fileSize?: number;
 }
 
 export class UpdateTechnicianDetailsDto {

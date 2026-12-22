@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { Prisma, Role, VerificationStatus } from '@prisma/client';
+import { DocumentType, Prisma, Role, VerificationStatus } from '@prisma/client';
 
 import { PrismaService } from '../../../common/database/prisma.service';
 import { CustomerQueryDto, PaymentQueryDto, TechnicianQueryDto } from '../dto/admin.dto';
@@ -393,6 +393,20 @@ export class AdminRepository {
     ]);
 
     return this.paginate(items, total, query);
+  }
+
+  async createTechnicianDocument(
+    technicianId: string,
+    data: { documentType: DocumentType; url: string; s3Key: string },
+  ) {
+    return this.prisma.technicianDocument.create({
+      data: {
+        technicianId,
+        documentType: data.documentType,
+        url: data.url,
+        s3Key: data.s3Key,
+      },
+    });
   }
 
   // ─── Technician CRUD ────────────────────────────────────

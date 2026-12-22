@@ -31,6 +31,7 @@ export const endpoints = {
     technicianStatus: (userId: string) => `/admin/technicians/${userId}/status`,
     technicianVerify: (id: string) => `/admin/technicians/${id}/verify`,
     technicianDetails: (id: string) => `/admin/technicians/${id}/details`,
+    technicianDocuments: (id: string) => `/admin/technicians/${id}/documents`,
     technicianSpecializations: (id: string) => `/admin/technicians/${id}/specializations`,
     technicianSpecialization: (id: string, subServiceId: string) =>
       `/admin/technicians/${id}/specializations/${subServiceId}`,

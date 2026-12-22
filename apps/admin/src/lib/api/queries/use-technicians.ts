@@ -91,6 +91,52 @@ export function useEligibleTechnicians(subServiceId?: string, pincode?: string) 
   });
 }
 
+export const MAX_KYC_DOCUMENT_SIZE_BYTES = 5 * 1024 * 1024; // 5MB
+
+export function useUploadTechnicianDocument() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      technicianId,
+      documentType,
+      file,
+    }: {
+      technicianId: string;
+      documentType: 'AADHAAR' | 'PAN' | 'DRIVING_LICENSE' | 'CERTIFICATE' | 'OTHER';
+      file: File;
+    }) => {
+      if (file.size > MAX_KYC_DOCUMENT_SIZE_BYTES) {
+        throw new Error('Document size must not exceed 5MB');
+      }
+      const contentType = file.type || 'application/octet-stream';
+      const { data } = await apiClient.post<{
+        data: { document: unknown; uploadUrl: string; s3Key: string };
+      }>(endpoints.admin.technicianDocuments(technicianId), {
+        documentType,
+        fileName: file.name,
+        contentType,
+        fileSize: file.size,
+      });
+
+      const uploadRes = await fetch(data.data.uploadUrl, {
+        method: 'PUT',
+        headers: { 'Content-Type': contentType },
+        body: file,
+      });
+
+      if (!uploadRes.ok) {
+        throw new Error('Failed to upload document to S3');
+      }
+
+      return data.data;
+    },
+    onSuccess: (_, { technicianId }) => {
+      qc.invalidateQueries({ queryKey: ['technician', technicianId] });
+      qc.invalidateQueries({ queryKey: ['technicians'] });
+    },
+  });
+}
+
 export function useCreateTechnician() {
   const qc = useQueryClient();
   return useMutation({

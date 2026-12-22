@@ -206,6 +206,60 @@ class ProfileRepository {
     return publicUrl;
   }
 
+  static const int maxKycFileSizeBytes = 5 * 1024 * 1024; // 5MB
+
+  /// Uploads a KYC document to S3 via two-step presigned URL flow.
+  Future<void> uploadKycDocument({
+    required File file,
+    required String documentType,
+  }) async {
+    final sizeBytes = await file.length();
+    if (sizeBytes > maxKycFileSizeBytes) {
+      throw Exception('Document size must not exceed 5MB');
+    }
+
+    final fileName = file.path.split(RegExp(r'[/\\]')).last;
+    final dotIdx = fileName.lastIndexOf('.');
+    final ext = dotIdx >= 0 ? fileName.substring(dotIdx + 1).toLowerCase() : '';
+    final contentType = switch (ext) {
+      'jpg' || 'jpeg' => 'image/jpeg',
+      'png' => 'image/png',
+      'webp' => 'image/webp',
+      'pdf' => 'application/pdf',
+      _ => 'image/jpeg',
+    };
+
+    final prepResp = await _dio.post(
+      ApiEndpoints.technicianDocuments,
+      data: {
+        'documentType': documentType,
+        'fileName': fileName,
+        'contentType': contentType,
+        'fileSize': sizeBytes,
+      },
+    );
+    final prepData = unwrapMap(prepResp.data);
+    final uploadUrl = prepData['uploadUrl'] as String;
+
+    final rawDio = Dio(
+      BaseOptions(
+        connectTimeout: const Duration(seconds: 15),
+        sendTimeout: const Duration(seconds: 60),
+        receiveTimeout: const Duration(seconds: 30),
+      ),
+    );
+    await rawDio.put(
+      uploadUrl,
+      data: file.openRead(),
+      options: Options(
+        headers: {
+          'Content-Type': contentType,
+          'Content-Length': sizeBytes,
+        },
+      ),
+    );
+  }
+
   /// GET /technicians/specializations
   Future<List<dynamic>> getSpecializations() async {
     final response = await _dio.get(ApiEndpoints.technicianSpecializations);

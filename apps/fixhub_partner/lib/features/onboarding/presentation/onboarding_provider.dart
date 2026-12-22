@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/onboarding_repository.dart';
 import '../../profile/data/profile_repository.dart';
@@ -54,7 +55,7 @@ final locationAutoDetectProvider = FutureProvider.autoDispose<Map<String, String
 
 // ── Setup wizard state ────────────────────────────────────────────
 class SetupWizardState {
-  final int step; // 0, 1, 2
+  final int step; // 0, 1, 2, 3
   final String? name;
   final String? phone;
   final String? email;
@@ -63,6 +64,10 @@ class SetupWizardState {
   final List<Map<String, String>> customAreas;
   final String pendingAreaName;
   final String pendingAreaPincode;
+  final String kycDocumentType;
+  final String? kycFilePath;
+  final String? kycFileName;
+  final int? kycFileSizeBytes;
   final bool isSubmitting;
   final String? error;
 
@@ -76,6 +81,10 @@ class SetupWizardState {
     this.customAreas = const [],
     this.pendingAreaName = '',
     this.pendingAreaPincode = '',
+    this.kycDocumentType = 'AADHAAR',
+    this.kycFilePath,
+    this.kycFileName,
+    this.kycFileSizeBytes,
     this.isSubmitting = false,
     this.error,
   });
@@ -90,6 +99,11 @@ class SetupWizardState {
     List<Map<String, String>>? customAreas,
     String? pendingAreaName,
     String? pendingAreaPincode,
+    String? kycDocumentType,
+    String? kycFilePath,
+    String? kycFileName,
+    int? kycFileSizeBytes,
+    bool clearKycFile = false,
     bool? isSubmitting,
     String? error,
   }) {
@@ -104,6 +118,12 @@ class SetupWizardState {
       customAreas: customAreas ?? this.customAreas,
       pendingAreaName: pendingAreaName ?? this.pendingAreaName,
       pendingAreaPincode: pendingAreaPincode ?? this.pendingAreaPincode,
+      kycDocumentType: kycDocumentType ?? this.kycDocumentType,
+      kycFilePath: clearKycFile ? null : (kycFilePath ?? this.kycFilePath),
+      kycFileName: clearKycFile ? null : (kycFileName ?? this.kycFileName),
+      kycFileSizeBytes: clearKycFile
+          ? null
+          : (kycFileSizeBytes ?? this.kycFileSizeBytes),
       isSubmitting: isSubmitting ?? this.isSubmitting,
       error: error,
     );
@@ -152,6 +172,34 @@ class SetupWizardNotifier extends Notifier<SetupWizardState> {
       pendingAreaPincode: pincode ?? state.pendingAreaPincode,
       error: null,
     );
+  }
+
+  void setKycDocumentType(String documentType) {
+    state = state.copyWith(kycDocumentType: documentType, error: null);
+  }
+
+  /// Attaches a KYC file locally without uploading to S3 yet.
+  void attachKycDocument({
+    required String path,
+    required String fileName,
+    required int sizeBytes,
+  }) {
+    if (sizeBytes > ProfileRepository.maxKycFileSizeBytes) {
+      state = state.copyWith(
+        error: 'Document size exceeds the 5MB limit. Please choose a smaller file.',
+      );
+      return;
+    }
+    state = state.copyWith(
+      kycFilePath: path,
+      kycFileName: fileName,
+      kycFileSizeBytes: sizeBytes,
+      error: null,
+    );
+  }
+
+  void clearKycDocument() {
+    state = state.copyWith(clearKycFile: true, error: null);
   }
 
   String? _validateArea(String name, String pincode) {
@@ -247,12 +295,24 @@ class SetupWizardNotifier extends Notifier<SetupWizardState> {
           }
         }
         return true;
+      case 3:
+        if (state.kycFilePath == null || state.kycFilePath!.isEmpty) {
+          state = state.copyWith(
+              error: 'Please attach a KYC document before completing setup');
+          return false;
+        }
+        if ((state.kycFileSizeBytes ?? 0) > ProfileRepository.maxKycFileSizeBytes) {
+          state = state.copyWith(
+              error: 'Document size must not exceed 5MB');
+          return false;
+        }
+        return true;
       default:
         return true;
     }
   }
 
-  /// Submit all 3 steps to the backend
+  /// Submit all 4 steps to the backend (uploads KYC document to S3 only here)
   Future<void> submit() async {
     state = state.copyWith(isSubmitting: true, error: null);
     try {
@@ -273,6 +333,14 @@ class SetupWizardNotifier extends Notifier<SetupWizardState> {
       // Step 3: Update service areas
       if (state.customAreas.isNotEmpty) {
         await repo.updateServiceAreas(customAreas: state.customAreas);
+      }
+
+      // Step 4: Upload attached KYC document to S3 on final submit
+      if (state.kycFilePath != null && state.kycFilePath!.isNotEmpty) {
+        await repo.uploadKycDocument(
+          file: File(state.kycFilePath!),
+          documentType: state.kycDocumentType,
+        );
       }
 
       state = state.copyWith(isSubmitting: false);

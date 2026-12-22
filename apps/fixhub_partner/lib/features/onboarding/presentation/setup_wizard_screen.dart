@@ -1,6 +1,8 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
 import '../../../core/config/theme/app_colors.dart';
 import '../../../core/config/theme/app_spacing.dart';
 import '../../../core/config/theme/app_radius.dart';
@@ -44,6 +46,7 @@ class SetupWizardScreen extends ConsumerWidget {
                   0 => const _Step1BasicInfo(key: ValueKey(0)),
                   1 => const _Step2Specializations(key: ValueKey(1)),
                   2 => const _Step3ServiceAreas(key: ValueKey(2)),
+                  3 => const _Step4KycDocuments(key: ValueKey(3)),
                   _ => const SizedBox.shrink(),
                 },
               ),
@@ -67,7 +70,7 @@ class _WizardHeader extends StatelessWidget {
 
   const _WizardHeader({required this.currentStep});
 
-  static const _stepLabels = ['Basic Info', 'Services', 'Coverage'];
+  static const _stepLabels = ['Basic Info', 'Services', 'Coverage', 'KYC'];
 
   @override
   Widget build(BuildContext context) {
@@ -784,6 +787,164 @@ class _Step3ServiceAreasState extends ConsumerState<_Step3ServiceAreas> {
   }
 }
 
+class _Step4KycDocuments extends ConsumerWidget {
+  const _Step4KycDocuments({super.key});
+
+  static const _docTypes = [
+    ('AADHAAR', 'Aadhaar Card'),
+    ('PAN', 'PAN Card'),
+    ('DRIVING_LICENSE', 'Driving License'),
+    ('CERTIFICATE', 'Skill Certificate'),
+  ];
+
+  Future<void> _pickDocument(BuildContext context, WidgetRef ref) async {
+    final picker = ImagePicker();
+    final picked = await picker.pickImage(source: ImageSource.gallery);
+    if (picked == null) return;
+
+    final file = File(picked.path);
+    final sizeBytes = await file.length();
+    ref.read(setupWizardProvider.notifier).attachKycDocument(
+          path: picked.path,
+          fileName: picked.name,
+          sizeBytes: sizeBytes,
+        );
+  }
+
+  String _formatSize(int bytes) {
+    final mb = bytes / (1024 * 1024);
+    if (mb >= 1) return '${mb.toStringAsFixed(2)} MB';
+    return '${(bytes / 1024).toStringAsFixed(0)} KB';
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final state = ref.watch(setupWizardProvider);
+
+    return ListView(
+      padding: const EdgeInsets.all(AppSpacing.screenPadding),
+      children: [
+        Text(
+          'KYC Verification',
+          style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        Text(
+          'Attach an identity document for admin verification. It will be uploaded when you complete setup.',
+          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: AppColors.textSecondary,
+              ),
+        ),
+        const SizedBox(height: AppSpacing.base),
+        Container(
+          padding: const EdgeInsets.all(AppSpacing.md),
+          decoration: BoxDecoration(
+            color: AppColors.surfaceVariant,
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            border: Border.all(color: AppColors.border),
+          ),
+          child: const Row(
+            children: [
+              Icon(Icons.info_outline_rounded, size: 18, color: AppColors.textSecondary),
+              SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: Text(
+                  'Max file size: 5MB (JPG, PNG, or WEBP).',
+                  style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: AppSpacing.lg),
+        const _FieldLabel(label: 'Document Type'),
+        const SizedBox(height: AppSpacing.sm),
+        Wrap(
+          spacing: AppSpacing.sm,
+          runSpacing: AppSpacing.sm,
+          children: _docTypes.map((entry) {
+            final selected = state.kycDocumentType == entry.$1;
+            return ChoiceChip(
+              label: Text(entry.$2),
+              selected: selected,
+              onSelected: (_) => ref
+                  .read(setupWizardProvider.notifier)
+                  .setKycDocumentType(entry.$1),
+              selectedColor: AppColors.primaryContainer,
+              labelStyle: TextStyle(
+                color: selected ? AppColors.primary : AppColors.textPrimary,
+                fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+              ),
+            );
+          }).toList(),
+        ),
+        const SizedBox(height: AppSpacing.lg),
+        const _FieldLabel(label: 'Attach Document'),
+        const SizedBox(height: AppSpacing.sm),
+        if (state.kycFilePath == null)
+          FpCard(
+            onTap: () => _pickDocument(context, ref),
+            child: const Padding(
+              padding: EdgeInsets.symmetric(vertical: AppSpacing.lg),
+              child: Column(
+                children: [
+                  Icon(Icons.upload_file_rounded, size: 32, color: AppColors.primary),
+                  SizedBox(height: AppSpacing.sm),
+                  Text(
+                    'Tap to attach KYC document',
+                    style: TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  SizedBox(height: 4),
+                  Text(
+                    'Max size 5MB · Uploaded on Complete Setup',
+                    style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                  ),
+                ],
+              ),
+            ),
+          )
+        else
+          FpCard(
+            child: Row(
+              children: [
+                const Icon(Icons.description_rounded, color: AppColors.primary),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        state.kycFileName ?? 'Selected document',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      if (state.kycFileSizeBytes != null)
+                        Text(
+                          '${_formatSize(state.kycFileSizeBytes!)} · Ready to upload',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.close_rounded, color: AppColors.textSecondary),
+                  onPressed: () =>
+                      ref.read(setupWizardProvider.notifier).clearKycDocument(),
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+}
+
 // ─────────────────────────────────────────────────────────────────
 // Footer navigation
 // ─────────────────────────────────────────────────────────────────
@@ -795,7 +956,7 @@ class _WizardFooter extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final isLastStep = state.step == 2;
+    final isLastStep = state.step == 3;
 
     return Container(
       padding: const EdgeInsets.fromLTRB(

@@ -7,6 +7,7 @@ import { Roles } from '../../../common/decorators/roles.decorator';
 import {
   AdminCancelBookingDto,
   AdminCreateBookingDto,
+  AdminUploadDocumentDto,
   CouponQueryDto,
   CreateCouponDto,
   CreateCustomerDto,
@@ -103,6 +104,15 @@ export class AdminController {
   @ApiOperation({ summary: 'Create a new technician' })
   async createTechnician(@Body() dto: CreateTechnicianDto) {
     return this.adminService.createTechnician(dto);
+  }
+
+  @Post('technicians/:id/documents')
+  @ApiOperation({
+    summary: 'Generate S3 presigned upload URL and register technician KYC document',
+  })
+  @ApiParam({ name: 'id', description: 'Technician id' })
+  async uploadTechnicianDocument(@Param('id') id: string, @Body() dto: AdminUploadDocumentDto) {
+    return this.adminService.uploadTechnicianDocument(id, dto);
   }
 
   @Post('technicians/:id/notify-profile')

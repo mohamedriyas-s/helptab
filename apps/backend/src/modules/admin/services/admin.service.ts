@@ -9,8 +9,11 @@ import {
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { NotificationType, VerificationStatus } from '@prisma/client';
 
+import { StorageService } from '../../../common/storage/storage.service';
 import { NotificationService } from '../../notification/services/notification.service';
 import {
+  ADMIN_MAX_KYC_DOCUMENT_SIZE_BYTES,
+  AdminUploadDocumentDto,
   CouponQueryDto,
   CreateCouponDto,
   CreateCustomerDto,
@@ -35,6 +38,7 @@ export class AdminService {
     private readonly adminRepository: AdminRepository,
     private readonly adminNotifService: AdminNotificationService,
     private readonly eventEmitter: EventEmitter2,
+    private readonly storageService: StorageService,
     @Optional() private readonly notificationService?: NotificationService,
   ) {}
 
@@ -110,7 +114,60 @@ export class AdminService {
         errorCode: ErrorCodes.TECHNICIAN_NOT_FOUND,
       });
     }
+
+    if (technician.documents?.length) {
+      const documentsWithSignedUrls = await Promise.all(
+        technician.documents.map(async (doc) => {
+          if (!doc.s3Key) return doc;
+          try {
+            const signedUrl = await this.storageService.getDownloadUrl(doc.s3Key);
+            return { ...doc, url: signedUrl };
+          } catch {
+            return doc;
+          }
+        }),
+      );
+      return { ...technician, documents: documentsWithSignedUrls };
+    }
+
     return technician;
+  }
+
+  async uploadTechnicianDocument(technicianId: string, dto: AdminUploadDocumentDto) {
+    if (dto.fileSize !== undefined && dto.fileSize > ADMIN_MAX_KYC_DOCUMENT_SIZE_BYTES) {
+      throw new BadRequestException({
+        message: 'Document size must not exceed 5MB',
+        errorCode: ErrorCodes.VALIDATION_ERROR,
+      });
+    }
+
+    const technician = await this.adminRepository.getTechnicianDetails(technicianId);
+    if (!technician) {
+      throw new NotFoundException({
+        message: 'Technician not found',
+        errorCode: ErrorCodes.TECHNICIAN_NOT_FOUND,
+      });
+    }
+
+    const s3Key = this.storageService.generateKey(
+      `technicians/${technicianId}/documents`,
+      dto.fileName,
+    );
+
+    const uploadUrl = await this.storageService.getUploadUrl({
+      key: s3Key,
+      contentType: dto.contentType,
+      contentLength: dto.fileSize,
+    });
+
+    const url = `https://fixhub-uploads.s3.ap-south-1.amazonaws.com/${s3Key}`;
+    const document = await this.adminRepository.createTechnicianDocument(technicianId, {
+      documentType: dto.documentType,
+      url,
+      s3Key,
+    });
+
+    return { document, uploadUrl, s3Key };
   }
 
   async notifyTechnicianCompleteProfile(technicianId: string, message: string) {

@@ -11,6 +11,7 @@ import { ConfigService } from '@nestjs/config';
 export interface PresignedUrlOptions {
   key: string;
   contentType: string;
+  contentLength?: number;
   expiresIn?: number;
 }
 
@@ -45,6 +46,7 @@ export class StorageService {
       Bucket: this.bucket,
       Key: options.key,
       ContentType: options.contentType,
+      ...(options.contentLength ? { ContentLength: options.contentLength } : {}),
     });
 
     return getSignedUrl(this.s3Client, command, {

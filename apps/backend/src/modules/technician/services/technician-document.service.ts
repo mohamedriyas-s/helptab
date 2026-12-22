@@ -1,9 +1,18 @@
 import { ErrorCodes } from '@fixhub/shared';
-import { ForbiddenException, Injectable, NotFoundException, Optional } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+  Optional,
+} from '@nestjs/common';
 
 import { StorageService } from '../../../common/storage/storage.service';
-import { AdminNotificationService, AdminNotifType } from '../../admin/services/admin-notification.service';
-import { CreateDocumentDto } from '../dto';
+import {
+  AdminNotificationService,
+  AdminNotifType,
+} from '../../admin/services/admin-notification.service';
+import { CreateDocumentDto, MAX_KYC_DOCUMENT_SIZE_BYTES } from '../dto';
 import { TechnicianDocumentRepository } from '../repositories/technician-document.repository';
 import { TechnicianService } from './technician.service';
 
@@ -22,6 +31,13 @@ export class TechnicianDocumentService {
   }
 
   async uploadDocument(userId: string, dto: CreateDocumentDto) {
+    if (dto.fileSize !== undefined && dto.fileSize > MAX_KYC_DOCUMENT_SIZE_BYTES) {
+      throw new BadRequestException({
+        message: 'Document size must not exceed 5MB',
+        errorCode: ErrorCodes.VALIDATION_ERROR,
+      });
+    }
+
     const technicianId = await this.technicianService.resolveTechnicianId(userId);
 
     const s3Key = this.storageService.generateKey(
@@ -32,10 +48,11 @@ export class TechnicianDocumentService {
     const uploadUrl = await this.storageService.getUploadUrl({
       key: s3Key,
       contentType: dto.contentType,
+      contentLength: dto.fileSize,
     });
 
-    // If URL is already provided (direct upload), persist immediately
-    const url = dto.url ?? `https://cdn.fixhub.in/${s3Key}`;
+    // Store S3 URL fallback; AdminService generates fresh presigned download URLs when viewing
+    const url = dto.url ?? `https://fixhub-uploads.s3.ap-south-1.amazonaws.com/${s3Key}`;
 
     const document = await this.documentRepository.create(technicianId, {
       documentType: dto.documentType,
@@ -50,12 +67,16 @@ export class TechnicianDocumentService {
     };
 
     // Notify admin that a technician has submitted a document for verification
-    this.adminNotifService?.createAndBroadcast(
-      AdminNotifType.VERIFICATION_SUBMITTED,
-      '📄 Verification Document Submitted',
-      `A technician has uploaded a ${dto.documentType} document for verification.`,
-      { technicianId, documentType: dto.documentType, documentId: document.id },
-    ).catch(() => { /* silent */ });
+    this.adminNotifService
+      ?.createAndBroadcast(
+        AdminNotifType.VERIFICATION_SUBMITTED,
+        '📄 Verification Document Submitted',
+        `A technician has uploaded a ${dto.documentType} document for verification.`,
+        { technicianId, documentType: dto.documentType, documentId: document.id },
+      )
+      .catch(() => {
+        /* silent */
+      });
 
     return result;
   }
