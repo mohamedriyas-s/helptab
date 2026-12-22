@@ -1,38 +1,19 @@
 'use client';
 
-import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { ColumnDef } from '@tanstack/react-table';
 import * as React from 'react';
-import { toast } from 'sonner';
 
 import { DataTable, SortableHeader } from '@/components/data-table/data-table';
-import { Badge, Button, Tabs } from '@/components/ui';
-import { apiClient } from '@/lib/api/client';
-import { endpoints } from '@/lib/api/endpoints';
+import { Badge, Tabs } from '@/components/ui';
 import { usePayments } from '@/lib/api/queries/use-payments';
 import { formatCurrency, formatDateTime, paymentStatusVariant } from '@/lib/utils';
 
 export default function PaymentsPage() {
   const [tab, setTab] = React.useState('all');
   const [page, setPage] = React.useState(1);
-  const queryClient = useQueryClient();
 
   // Payments are fetched directly from the dedicated payments endpoint
   const { data, isLoading } = usePayments({ page, limit: 20 });
-
-  const refundMutation = useMutation({
-    mutationFn: async (paymentId: string) => {
-      const { data } = await apiClient.post(endpoints.payments.refund(paymentId));
-      return data;
-    },
-    onSuccess: () => {
-      toast.success('Payment refunded successfully');
-      queryClient.invalidateQueries({ queryKey: ['bookings'] });
-    },
-    onError: (error: any) => {
-      toast.error(error?.response?.data?.message || 'Failed to refund payment');
-    },
-  });
 
   const columns: ColumnDef<any, unknown>[] = [
     {
@@ -116,39 +97,9 @@ export default function PaymentsPage() {
       ),
       size: 150,
     },
-    {
-      id: 'actions',
-      header: '',
-      cell: ({ row }) => {
-        const payment = row.original;
-        if (!payment || payment.status !== 'CAPTURED') return null;
-
-        return (
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => handleRefund(payment.id)}
-            disabled={true}
-          >
-            {refundMutation.isPending && refundMutation.variables === payment.id
-              ? 'Refunding...'
-              : 'Refund'}
-          </Button>
-        );
-      },
-      size: 100,
-    },
   ];
 
   const pageCount = data?.meta ? Math.ceil(data.meta.total / 20) : 1;
-
-  const handleRefund = (paymentId: string) => {
-    if (
-      window.confirm('Are you sure you want to refund this payment? This action cannot be undone.')
-    ) {
-      refundMutation.mutate(paymentId);
-    }
-  };
 
   return (
     <div className="space-y-4 fade-in">
