@@ -8,6 +8,7 @@ class TrackingRemoteDataSource {
   final String _baseUrl;
   io.Socket? _socket;
   final Set<String> _activeBookingIds = <String>{};
+  final List<VoidCallback> _pendingOnConnected = <VoidCallback>[];
 
   // Stream controllers to broadcast incoming events
   final _locationController = StreamController<Map<String, dynamic>>.broadcast();
@@ -28,8 +29,15 @@ class TrackingRemoteDataSource {
     }
 
     if (_socket != null) {
+      if (onConnected != null) {
+        _pendingOnConnected.add(onConnected);
+      }
       _socket!.connect();
       return;
+    }
+
+    if (onConnected != null) {
+      _pendingOnConnected.add(onConnected);
     }
 
     final url = _baseUrl.endsWith('/api/v1')
@@ -50,7 +58,11 @@ class TrackingRemoteDataSource {
       for (final id in _activeBookingIds) {
         _socket!.emit('join_booking', {'bookingId': id});
       }
-      onConnected?.call();
+      final callbacks = List<VoidCallback>.from(_pendingOnConnected);
+      _pendingOnConnected.clear();
+      for (final cb in callbacks) {
+        cb();
+      }
     });
 
     _socket!.onConnectError((data) {

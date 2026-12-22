@@ -33,7 +33,7 @@ class TrackingState {
 }
 
 // Data source provider
-@riverpod
+@Riverpod(keepAlive: true)
 TrackingRemoteDataSource trackingRemoteDataSource(Ref ref) {
   final baseUrl = AppConfig.apiBaseUrl;
   final dataSource = TrackingRemoteDataSource(baseUrl);
