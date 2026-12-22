@@ -69,7 +69,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
             if (mounted) context.go('/dashboard');
           }
         case AuthUnauthenticated():
-          context.go('/login');
+          context.go('/welcome');
         default:
           break;
       }
@@ -85,18 +85,13 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
             children: [
               ScaleTransition(
                 scale: _scaleAnim,
-                child: Container(
-                  width: 96,
-                  height: 96,
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(24),
-                    border: Border.all(color: AppColors.border),
-                  ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(24),
                   child: Image.asset(
-                    'assets/images/logo_icon.png',
-                    fit: BoxFit.contain,
+                    'assets/images/app_icon.png',
+                    width: 112,
+                    height: 112,
+                    fit: BoxFit.cover,
                   ),
                 ),
               ),

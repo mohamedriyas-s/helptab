@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../features/auth/presentation/splash_screen.dart';
+import '../../features/auth/presentation/welcome_screen.dart';
 import '../../features/auth/presentation/login_screen.dart';
 import '../../features/auth/presentation/otp_screen.dart';
 import '../../features/auth/presentation/auth_provider.dart';
@@ -25,6 +26,7 @@ import '../../features/navigation/presentation/app_navigation.dart';
 class RouteNames {
   RouteNames._();
   static const splash = 'splash';
+  static const welcome = 'welcome';
   static const login = 'login';
   static const otp = 'otp';
   static const setup = 'setup';
@@ -70,6 +72,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       final authState = ref.read(authProvider);
       final location = state.matchedLocation;
       final isOnAuthPage = location == '/splash' ||
+          location == '/welcome' ||
           location == '/login' ||
           location == '/otp';
 
@@ -78,9 +81,9 @@ final routerProvider = Provider<GoRouter>((ref) {
         return '/dashboard';
       }
 
-      // If unauthenticated and NOT on auth page, redirect to login
+      // If unauthenticated and NOT on auth page, redirect to welcome
       if (authState is AuthUnauthenticated && !isOnAuthPage) {
-        return '/login';
+        return '/welcome';
       }
 
       return null;
@@ -91,6 +94,11 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/splash',
         name: RouteNames.splash,
         builder: (context, state) => const SplashScreen(),
+      ),
+      GoRoute(
+        path: '/welcome',
+        name: RouteNames.welcome,
+        builder: (context, state) => const WelcomeScreen(),
       ),
       GoRoute(
         path: '/login',
