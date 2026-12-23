@@ -657,7 +657,10 @@ class _JobDetailsBodyState extends ConsumerState<_JobDetailsBody> {
                       _DetailRow(
                         icon: Icons.person_outline_rounded,
                         label: 'Name',
-                        value: job.customer.displayName,
+                        value: (job.customer.name != null &&
+                                job.customer.name!.trim().isNotEmpty)
+                            ? job.customer.name!.trim()
+                            : '-',
                       ),
                       if (job.customer.phone.trim().isNotEmpty)
                         _DetailRow(

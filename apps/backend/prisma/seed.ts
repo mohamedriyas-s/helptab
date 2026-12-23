@@ -160,11 +160,19 @@ async function main() {
   ];
 
   for (const area of serviceAreas) {
-    await prisma.serviceArea.upsert({
-      where: { pincode: area.pincode },
-      update: { name: area.name },
-      create: { ...area, isActive: area.pincode === '600099' }, // Only Kolathur active for pilot
+    const existingArea = await prisma.serviceArea.findFirst({
+      where: { pincode: area.pincode, deletedAt: null },
     });
+    if (existingArea) {
+      await prisma.serviceArea.update({
+        where: { id: existingArea.id },
+        data: { name: area.name },
+      });
+    } else {
+      await prisma.serviceArea.create({
+        data: { ...area, isActive: area.pincode === '600099' }, // Only Kolathur active for pilot
+      });
+    }
   }
   console.log(`  ✅ ${serviceAreas.length} service areas seeded (Kolathur active)`);
 
@@ -217,16 +225,20 @@ async function main() {
 
   const categoryBySlug = new Map<string, string>();
   for (const cat of categories) {
-    const upserted = await prisma.category.upsert({
-      where: { slug: cat.slug },
-      update: {
-        name: cat.name,
-        sortOrder: cat.sortOrder,
-        iconUrl: cat.iconUrl,
-        isActive: true,
-      },
-      create: cat,
+    const existingCat = await prisma.category.findFirst({
+      where: { slug: cat.slug, deletedAt: null },
     });
+    const upserted = existingCat
+      ? await prisma.category.update({
+          where: { id: existingCat.id },
+          data: {
+            name: cat.name,
+            sortOrder: cat.sortOrder,
+            iconUrl: cat.iconUrl,
+            isActive: true,
+          },
+        })
+      : await prisma.category.create({ data: cat });
     categoryBySlug.set(cat.slug, upserted.id);
   }
   console.log(`  ✅ ${categories.length} categories seeded (all active)`);
@@ -864,25 +876,33 @@ async function main() {
     if (!categoryId) continue;
 
     for (const [index, sub] of items.entries()) {
-      await prisma.subService.upsert({
-        where: { slug: sub.slug },
-        update: {
-          categoryId,
-          name: sub.name,
-          description: sub.description,
-          basePrice: sub.basePrice,
-          estimatedDurationMins: sub.estimatedDurationMins,
-          sortOrder: index + 1,
-          iconUrl: sub.iconUrl,
-          isActive: true,
-        },
-        create: {
-          ...sub,
-          categoryId,
-          sortOrder: index + 1,
-          isActive: true,
-        },
+      const existingSub = await prisma.subService.findFirst({
+        where: { slug: sub.slug, deletedAt: null },
       });
+      if (existingSub) {
+        await prisma.subService.update({
+          where: { id: existingSub.id },
+          data: {
+            categoryId,
+            name: sub.name,
+            description: sub.description,
+            basePrice: sub.basePrice,
+            estimatedDurationMins: sub.estimatedDurationMins,
+            sortOrder: index + 1,
+            iconUrl: sub.iconUrl,
+            isActive: true,
+          },
+        });
+      } else {
+        await prisma.subService.create({
+          data: {
+            ...sub,
+            categoryId,
+            sortOrder: index + 1,
+            isActive: true,
+          },
+        });
+      }
       totalSubServicesSeeded++;
     }
   }
@@ -914,8 +934,8 @@ async function main() {
       },
     });
 
-    const kolathurArea = await prisma.serviceArea.findUnique({
-      where: { pincode: '600099' },
+    const kolathurArea = await prisma.serviceArea.findFirst({
+      where: { pincode: '600099', deletedAt: null },
     });
 
     if (kolathurArea) {

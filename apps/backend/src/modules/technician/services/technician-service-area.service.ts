@@ -30,8 +30,8 @@ export class TechnicianServiceAreaService {
         const name = customArea.name.trim();
         const pincode = customArea.pincode.trim();
 
-        let area = await this.prisma.serviceArea.findUnique({
-          where: { pincode },
+        let area = await this.prisma.serviceArea.findFirst({
+          where: { pincode, deletedAt: null },
         });
 
         if (!area) {

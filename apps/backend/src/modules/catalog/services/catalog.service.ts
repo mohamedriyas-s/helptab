@@ -94,10 +94,13 @@ export class CatalogService {
 
   async createCategory(dto: CreateCategoryDto, actorUserId: string) {
     const slug = this.slugify(dto.slug ?? dto.name);
+    await this.ensureCategoryNameAvailable(dto.name);
     await this.ensureCategorySlugAvailable(slug);
 
+    const sortOrder = dto.sortOrder ?? (await this.catalogRepository.getNextCategorySortOrder());
+
     const category = await this.catalogRepository.createCategory(
-      { ...dto, slug },
+      { ...dto, slug, sortOrder },
       actorUserId,
     );
     await this.cacheService.invalidate();
@@ -112,6 +115,10 @@ export class CatalogService {
         message: 'Category not found',
         errorCode: ErrorCodes.CATEGORY_NOT_FOUND,
       });
+    }
+
+    if (dto.name !== undefined && dto.name !== existing.name) {
+      await this.ensureCategoryNameAvailable(dto.name);
     }
 
     const nextDto = {
@@ -149,8 +156,11 @@ export class CatalogService {
     const slug = this.slugify(dto.slug ?? dto.name);
     await this.ensureServiceSlugAvailable(slug);
 
+    const sortOrder =
+      dto.sortOrder ?? (await this.catalogRepository.getNextServiceSortOrder(dto.categoryId));
+
     const service = await this.catalogRepository.createService(
-      { ...dto, slug },
+      { ...dto, slug, sortOrder },
       actorUserId,
     );
     await this.cacheService.invalidate();
@@ -195,7 +205,11 @@ export class CatalogService {
       });
     }
 
-    const updated = await this.catalogRepository.updateService(id, { basePrice: dto.basePrice }, actorUserId);
+    const updated = await this.catalogRepository.updateService(
+      id,
+      { basePrice: dto.basePrice },
+      actorUserId,
+    );
     await this.cacheService.invalidate();
     return updated;
   }
@@ -222,6 +236,17 @@ export class CatalogService {
       throw new NotFoundException({
         message: 'Category not found',
         errorCode: ErrorCodes.CATEGORY_NOT_FOUND,
+      });
+    }
+  }
+
+  private async ensureCategoryNameAvailable(name: string) {
+    const existing = await this.catalogRepository.findCategoryByName(name);
+
+    if (existing) {
+      throw new ConflictException({
+        message: 'Category name already exists',
+        errorCode: ErrorCodes.CATEGORY_SLUG_EXISTS,
       });
     }
   }

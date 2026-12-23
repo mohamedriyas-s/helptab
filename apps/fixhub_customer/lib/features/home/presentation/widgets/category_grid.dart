@@ -34,7 +34,7 @@ class CategoryGrid extends StatelessWidget {
               crossAxisCount: 4,
               mainAxisSpacing: AppSpacing.md,
               crossAxisSpacing: AppSpacing.sm,
-              childAspectRatio: 0.82,
+              childAspectRatio: 0.72,
             ),
             itemCount: categories.length,
             itemBuilder: (context, index) {
@@ -141,17 +141,19 @@ class _CategoryItemState extends State<_CategoryItem>
                 ),
               ] else
                 const SizedBox(height: AppSpacing.xs),
-              Text(
-                category.name,
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      color: category.isActive
-                          ? AppColors.textPrimary
-                          : AppColors.textDisabled,
-                      fontWeight: FontWeight.w600,
-                    ),
-                textAlign: TextAlign.center,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
+              Flexible(
+                child: Text(
+                  category.name,
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: category.isActive
+                            ? AppColors.textPrimary
+                            : AppColors.textDisabled,
+                        fontWeight: FontWeight.w600,
+                      ),
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
             ],
           ),

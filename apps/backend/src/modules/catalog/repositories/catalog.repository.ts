@@ -35,7 +35,7 @@ export class CatalogRepository {
             NOT EXISTS (SELECT 1 FROM sub_service_areas ssa WHERE ssa.sub_service_id = ss.id)
           )
       `;
-      validCategoryIds = rawCategories.map(r => r.id);
+      validCategoryIds = rawCategories.map((r) => r.id);
     }
 
     const where: Prisma.CategoryWhereInput = {
@@ -49,25 +49,27 @@ export class CatalogRepository {
         ],
       }),
       ...(validCategoryIds ? { id: { in: validCategoryIds } } : {}),
-      ...(query.pincode && !validCategoryIds ? {
-        subServices: {
-          some: {
-            deletedAt: null,
-            ...(publicOnly ? { isActive: true } : {}),
-            OR: [
-              { activeAreas: { none: {} } },
-              {
-                activeAreas: {
-                  some: {
-                    serviceArea: { pincode: query.pincode, isActive: true },
-                    ...(publicOnly ? { systemActive: true } : {})
-                  }
-                }
-              }
-            ]
+      ...(query.pincode && !validCategoryIds
+        ? {
+            subServices: {
+              some: {
+                deletedAt: null,
+                ...(publicOnly ? { isActive: true } : {}),
+                OR: [
+                  { activeAreas: { none: {} } },
+                  {
+                    activeAreas: {
+                      some: {
+                        serviceArea: { pincode: query.pincode, isActive: true },
+                        ...(publicOnly ? { systemActive: true } : {}),
+                      },
+                    },
+                  },
+                ],
+              },
+            },
           }
-        }
-      } : {}),
+        : {}),
     };
 
     const sortBy = this.categorySortField(query.sortBy);
@@ -112,10 +114,24 @@ export class CatalogRepository {
     });
   }
 
+  findCategoryByName(name: string) {
+    return this.prisma.category.findFirst({
+      where: { name, deletedAt: null },
+    });
+  }
+
   findCategoryBySlug(slug: string) {
     return this.prisma.category.findFirst({
       where: { slug, deletedAt: null },
     });
+  }
+
+  async getNextCategorySortOrder(): Promise<number> {
+    const rows = await this.prisma.category.findMany({
+      where: { deletedAt: null },
+      select: { sortOrder: true },
+    });
+    return this.lowestUnusedSortOrder(rows);
   }
 
   createCategory(dto: CreateCategoryDto, actorUserId: string) {
@@ -207,27 +223,35 @@ export class CatalogRepository {
             NOT EXISTS (SELECT 1 FROM sub_service_areas ssa WHERE ssa.sub_service_id = ss.id)
           )
       `;
-      validSubServiceIds = rawSubServices.map(r => r.id);
+      validSubServiceIds = rawSubServices.map((r) => r.id);
     }
 
     if (validSubServiceIds) {
       where.AND = [
-        ...(Array.isArray(where.AND) ? where.AND : (where.AND ? [where.AND as Prisma.SubServiceWhereInput] : [])),
+        ...(Array.isArray(where.AND)
+          ? where.AND
+          : where.AND
+            ? [where.AND as Prisma.SubServiceWhereInput]
+            : []),
         { id: { in: validSubServiceIds } },
       ];
     } else if (query.pincode) {
       where.AND = [
-        ...(Array.isArray(where.AND) ? where.AND : (where.AND ? [where.AND as Prisma.SubServiceWhereInput] : [])),
+        ...(Array.isArray(where.AND)
+          ? where.AND
+          : where.AND
+            ? [where.AND as Prisma.SubServiceWhereInput]
+            : []),
         {
           OR: [
             { activeAreas: { none: {} } },
-            { 
-              activeAreas: { 
-                some: { 
+            {
+              activeAreas: {
+                some: {
                   serviceArea: { pincode: query.pincode, isActive: true },
-                  ...(publicOnly ? { systemActive: true } : {})
-                } 
-              } 
+                  ...(publicOnly ? { systemActive: true } : {}),
+                },
+              },
             },
           ],
         },
@@ -266,6 +290,23 @@ export class CatalogRepository {
     });
   }
 
+  async getNextServiceSortOrder(categoryId: string): Promise<number> {
+    const rows = await this.prisma.subService.findMany({
+      where: { categoryId, deletedAt: null },
+      select: { sortOrder: true },
+    });
+    return this.lowestUnusedSortOrder(rows);
+  }
+
+  private lowestUnusedSortOrder(rows: Array<{ sortOrder: number }>): number {
+    const used = new Set(rows.map((r) => r.sortOrder));
+    let candidate = 0;
+    while (used.has(candidate)) {
+      candidate++;
+    }
+    return candidate;
+  }
+
   createService(dto: CreateServiceDto, actorUserId: string) {
     return this.prisma.subService.create({
       data: {
@@ -280,11 +321,13 @@ export class CatalogRepository {
         sortOrder: dto.sortOrder ?? 0,
         createdBy: actorUserId,
         updatedBy: actorUserId,
-        ...(dto.serviceAreaIds && dto.serviceAreaIds.length > 0 ? {
-          activeAreas: {
-            create: dto.serviceAreaIds.map((id) => ({ serviceAreaId: id })),
-          },
-        } : {}),
+        ...(dto.serviceAreaIds && dto.serviceAreaIds.length > 0
+          ? {
+              activeAreas: {
+                create: dto.serviceAreaIds.map((id) => ({ serviceAreaId: id })),
+              },
+            }
+          : {}),
       },
       include: { category: true, activeAreas: true },
     });
@@ -306,12 +349,14 @@ export class CatalogRepository {
         ...(dto.isActive !== undefined && { isActive: dto.isActive }),
         ...(dto.sortOrder !== undefined && { sortOrder: dto.sortOrder }),
         updatedBy: actorUserId,
-        ...(dto.serviceAreaIds !== undefined ? {
-          activeAreas: {
-            deleteMany: {},
-            create: dto.serviceAreaIds.map((areaId) => ({ serviceAreaId: areaId })),
-          },
-        } : {}),
+        ...(dto.serviceAreaIds !== undefined
+          ? {
+              activeAreas: {
+                deleteMany: {},
+                create: dto.serviceAreaIds.map((areaId) => ({ serviceAreaId: areaId })),
+              },
+            }
+          : {}),
       },
       include: { category: true, activeAreas: true },
     });

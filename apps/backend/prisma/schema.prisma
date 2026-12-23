@@ -388,7 +388,7 @@ model TechnicianDocument {
 model ServiceArea {
   id        String    @id @default(uuid()) @db.Uuid
   name      String // e.g., "Kolathur"
-  pincode   String    @unique
+  pincode   String
   city      String
   state     String
   boundary  Unsupported("geometry(Polygon, 4326)")?
@@ -400,6 +400,7 @@ model ServiceArea {
   technicians     TechnicianServiceArea[]
   subServiceAreas SubServiceArea[]
 
+  @@index([pincode])
   @@index([city])
   @@index([isActive])
   @@index([deletedAt])
@@ -410,8 +411,8 @@ model ServiceArea {
 /// e.g., Electrical, AC Service, Plumbing
 model Category {
   id        String    @id @default(uuid()) @db.Uuid
-  name      String    @unique
-  slug      String    @unique
+  name      String
+  slug      String
   iconUrl   String?   @map("icon_url")
   isActive  Boolean   @default(true) @map("is_active")
   sortOrder Int       @default(0) @map("sort_order")
@@ -423,6 +424,8 @@ model Category {
 
   subServices SubService[]
 
+  @@index([name])
+  @@index([slug])
   @@index([isActive, sortOrder])
   @@index([deletedAt])
   @@map("categories")
@@ -435,7 +438,7 @@ model SubService {
   id                    String    @id @default(uuid()) @db.Uuid
   categoryId            String    @map("category_id") @db.Uuid
   name                  String
-  slug                  String    @unique
+  slug                  String
   description           String?
   basePrice             Decimal   @map("base_price") @db.Decimal(10, 2)
   estimatedDurationMins Int       @map("estimated_duration_mins") // in minutes
@@ -453,6 +456,7 @@ model SubService {
   specializations TechnicianSpecialization[]
   activeAreas     SubServiceArea[]
 
+  @@index([slug])
   @@index([categoryId, isActive, sortOrder])
   @@index([deletedAt])
   @@map("sub_services")

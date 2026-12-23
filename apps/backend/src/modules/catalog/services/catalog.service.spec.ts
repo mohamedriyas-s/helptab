@@ -52,13 +52,16 @@ describe('CatalogService', () => {
           useValue: {
             listCategories: jest.fn(),
             findCategoryById: jest.fn(),
+            findCategoryByName: jest.fn(),
             findCategoryBySlug: jest.fn(),
+            getNextCategorySortOrder: jest.fn(),
             createCategory: jest.fn(),
             updateCategory: jest.fn(),
             softDeleteCategory: jest.fn(),
             listServices: jest.fn(),
             findServiceById: jest.fn(),
             findServiceBySlug: jest.fn(),
+            getNextServiceSortOrder: jest.fn(),
             createService: jest.fn(),
             updateService: jest.fn(),
             softDeleteService: jest.fn(),
@@ -178,5 +181,53 @@ describe('CatalogService', () => {
     expect(result.message).toBe('Service deleted successfully');
     expect(repository.softDeleteService).toHaveBeenCalledWith(serviceItem.id, 'admin-uuid-1');
     expect(cacheService.invalidate).toHaveBeenCalled();
+  });
+
+  it('reuses lowest unused sortOrder when creating a category without explicit sortOrder', async () => {
+    repository.findCategoryByName.mockResolvedValue(null);
+    repository.findCategoryBySlug.mockResolvedValue(null);
+    repository.getNextCategorySortOrder.mockResolvedValue(1);
+    repository.createCategory.mockResolvedValue({ ...category, sortOrder: 1 } as any);
+
+    const result = await service.createCategory({ name: 'Plumbing' }, 'admin-uuid-1');
+
+    expect(repository.getNextCategorySortOrder).toHaveBeenCalled();
+    expect(repository.createCategory).toHaveBeenCalledWith(
+      expect.objectContaining({ slug: 'plumbing', sortOrder: 1 }),
+      'admin-uuid-1',
+    );
+    expect(result.sortOrder).toBe(1);
+  });
+
+  it('throws ConflictException when an active category with the same name exists', async () => {
+    repository.findCategoryByName.mockResolvedValue(category as any);
+
+    await expect(service.createCategory({ name: 'Electrical' }, 'admin-uuid-1')).rejects.toThrow(
+      ConflictException,
+    );
+  });
+
+  it('reuses lowest unused sortOrder when creating a service without explicit sortOrder', async () => {
+    repository.findCategoryById.mockResolvedValue(category as any);
+    repository.findServiceBySlug.mockResolvedValue(null);
+    repository.getNextServiceSortOrder.mockResolvedValue(2);
+    repository.createService.mockResolvedValue({ ...serviceItem, sortOrder: 2 } as any);
+
+    const result = await service.createService(
+      {
+        categoryId: category.id,
+        name: 'Switch Repair',
+        basePrice: 199,
+        estimatedDurationMins: 30,
+      },
+      'admin-uuid-1',
+    );
+
+    expect(repository.getNextServiceSortOrder).toHaveBeenCalledWith(category.id);
+    expect(repository.createService).toHaveBeenCalledWith(
+      expect.objectContaining({ slug: 'switch-repair', sortOrder: 2 }),
+      'admin-uuid-1',
+    );
+    expect(result.sortOrder).toBe(2);
   });
 });

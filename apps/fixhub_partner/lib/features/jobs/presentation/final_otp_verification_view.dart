@@ -232,9 +232,19 @@ class _FinalOtpVerificationViewState
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     const Text('Base Service (Paid)', style: TextStyle(color: AppColors.textSecondary)),
-                    Text('₹${(widget.job.subService.basePrice ?? widget.job.totalAmount).toStringAsFixed(0)}'),
+                    Text('₹${(widget.job.subService.basePrice ?? (widget.job.totalAmount - widget.job.platformFee - extraAmount).clamp(0, double.infinity)).toStringAsFixed(0)}'),
                   ],
                 ),
+                if (widget.job.platformFee > 0) ...[
+                  const SizedBox(height: AppSpacing.xs),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text('Platform Fee', style: TextStyle(color: AppColors.textSecondary)),
+                      Text('₹${widget.job.platformFee.toStringAsFixed(0)}'),
+                    ],
+                  ),
+                ],
                 const SizedBox(height: AppSpacing.xs),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -255,7 +265,7 @@ class _FinalOtpVerificationViewState
                   children: [
                     const Text('Total Job Amount', style: TextStyle(fontWeight: FontWeight.w700)),
                     Text(
-                      '₹${((widget.job.subService.basePrice ?? widget.job.totalAmount) + extraAmount).toStringAsFixed(0)}',
+                      '₹${((widget.job.subService.basePrice ?? (widget.job.totalAmount - widget.job.platformFee - extraAmount).clamp(0, double.infinity)) + widget.job.platformFee + extraAmount).toStringAsFixed(0)}',
                       style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
                     ),
                   ],

@@ -153,6 +153,7 @@ class Job {
   final String scheduledSlot;
   final String? description;
   final double totalAmount;
+  final double platformFee;
   final String? notes;
   // Price revision fields
   final double? revisedAmount;
@@ -188,6 +189,7 @@ class Job {
     required this.scheduledSlot,
     this.description,
     required this.totalAmount,
+    this.platformFee = 0.0,
     this.notes,
     this.revisedAmount,
     this.additionalAmount,
@@ -222,6 +224,9 @@ class Job {
     scheduledSlot: json['scheduledSlot'] as String,
     description: json['description'] as String?,
     totalAmount: double.tryParse(json['totalAmount'].toString()) ?? 0,
+    platformFee: json['platformFee'] != null
+        ? double.tryParse(json['platformFee'].toString()) ?? 0.0
+        : 0.0,
     notes: json['notes'] as String?,
     revisedAmount: json['revisedAmount'] != null
         ? double.tryParse(json['revisedAmount'].toString())

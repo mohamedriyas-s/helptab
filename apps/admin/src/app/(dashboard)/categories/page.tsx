@@ -1,17 +1,23 @@
 'use client';
 
-import * as React from 'react';
-import { Plus, Pencil, Trash2 } from 'lucide-react';
-import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { z } from 'zod';
+import { Pencil, Plus, Trash2 } from 'lucide-react';
+import * as React from 'react';
+import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
+import { z } from 'zod';
 
-import { useCategories, useCreateCategory, useUpdateCategory, useDeleteCategory, useCategory } from '@/lib/api/queries/use-categories';
+import { ServiceDialog } from '@/components/catalog/service-dialog';
+import { Badge, Button, Dialog, Input, Skeleton } from '@/components/ui';
+import {
+  useCategories,
+  useCategory,
+  useCreateCategory,
+  useDeleteCategory,
+  useUpdateCategory,
+} from '@/lib/api/queries/use-categories';
 import type { Category } from '@/lib/types';
 import { formatCurrency, formatDate } from '@/lib/utils';
-import { Badge, Button, Dialog, Input, Skeleton } from '@/components/ui';
-import { ServiceDialog } from '@/components/catalog/service-dialog';
 
 const categorySchema = z.object({
   name: z.string().min(2, 'Name must be at least 2 characters'),
@@ -26,12 +32,14 @@ function CategoryDialog({
   open,
   onClose,
   editCategoryId,
+  defaultSortOrder,
   onAddSubcategory,
   onEditSubcategory,
 }: {
   open: boolean;
   onClose: () => void;
   editCategoryId?: string | null;
+  defaultSortOrder: number;
   onAddSubcategory: (categoryId: string) => void;
   onEditSubcategory: (serviceId: string) => void;
 }) {
@@ -47,25 +55,33 @@ function CategoryDialog({
     formState: { errors },
   } = useForm<CategoryForm>({
     resolver: zodResolver(categorySchema),
-    defaultValues: { name: '', iconUrl: '', sortOrder: 0, isActive: true },
+    defaultValues: { name: '', iconUrl: '', sortOrder: defaultSortOrder, isActive: true },
   });
 
   React.useEffect(() => {
     if (open) {
       reset(
         editCategory
-          ? { name: editCategory.name, iconUrl: editCategory.iconUrl ?? '', sortOrder: editCategory.sortOrder, isActive: editCategory.isActive }
-          : { name: '', iconUrl: '', sortOrder: 0, isActive: true },
+          ? {
+              name: editCategory.name,
+              iconUrl: editCategory.iconUrl ?? '',
+              sortOrder: editCategory.sortOrder,
+              isActive: editCategory.isActive,
+            }
+          : { name: '', iconUrl: '', sortOrder: defaultSortOrder, isActive: true },
       );
     }
-  }, [open, editCategory, reset]);
+  }, [open, editCategory, defaultSortOrder, reset]);
 
   const submitCategory = (values: CategoryForm, openSubcategoryAfterCreate = false) => {
     if (editCategoryId) {
       updateMutation.mutate(
         { id: editCategoryId, ...values, iconUrl: values.iconUrl || undefined },
         {
-          onSuccess: () => { toast.success('Category updated'); onClose(); },
+          onSuccess: () => {
+            toast.success('Category updated');
+            onClose();
+          },
           onError: () => toast.error('Failed to update category'),
         },
       );
@@ -92,12 +108,29 @@ function CategoryDialog({
   return (
     <Dialog open={open} onClose={onClose} title={editCategory ? 'Edit Category' : 'New Category'}>
       <form onSubmit={handleSubmit((v) => submitCategory(v, false))} className="space-y-4">
-        <Input label="Name" placeholder="e.g. Electrical" error={errors.name?.message} {...register('name')} />
-        <Input label="Icon URL" placeholder="https://..." error={errors.iconUrl?.message} {...register('iconUrl')} />
-        <Input label="Sort Order" type="number" error={errors.sortOrder?.message} {...register('sortOrder')} />
+        <Input
+          label="Name"
+          placeholder="e.g. Electrical"
+          error={errors.name?.message}
+          {...register('name')}
+        />
+        <Input
+          label="Icon URL"
+          placeholder="https://..."
+          error={errors.iconUrl?.message}
+          {...register('iconUrl')}
+        />
+        <Input
+          label="Sort Order"
+          type="number"
+          error={errors.sortOrder?.message}
+          {...register('sortOrder')}
+        />
         <div className="flex items-center gap-2">
           <input type="checkbox" id="isActive" {...register('isActive')} className="rounded" />
-          <label htmlFor="isActive" className="text-sm font-medium text-[#374151]">Active</label>
+          <label htmlFor="isActive" className="text-sm font-medium text-[#374151]">
+            Active
+          </label>
         </div>
 
         {editCategoryId && (
@@ -118,7 +151,9 @@ function CategoryDialog({
             </div>
             <div className="max-h-44 overflow-y-auto rounded-lg border border-[#E5E7EB] bg-[#F8F8F7] divide-y divide-[#E5E7EB]">
               {(editCategory?.subServices?.length ?? 0) === 0 ? (
-                <p className="p-3 text-xs text-[#6B7280]">No subcategories yet. Click Add Subcategory to create one.</p>
+                <p className="p-3 text-xs text-[#6B7280]">
+                  No subcategories yet. Click Add Subcategory to create one.
+                </p>
               ) : (
                 editCategory?.subServices?.map((sub) => (
                   <div key={sub.id} className="flex items-center justify-between px-3 py-2 text-sm">
@@ -150,7 +185,9 @@ function CategoryDialog({
         )}
 
         <div className="flex justify-end gap-2 pt-2">
-          <Button type="button" variant="secondary" onClick={onClose}>Cancel</Button>
+          <Button type="button" variant="secondary" onClick={onClose}>
+            Cancel
+          </Button>
           {!editCategoryId && (
             <Button
               type="button"
@@ -161,7 +198,9 @@ function CategoryDialog({
               Create & Add Subcategory
             </Button>
           )}
-          <Button type="submit" loading={isLoading}>{editCategory ? 'Save Changes' : 'Create Category'}</Button>
+          <Button type="submit" loading={isLoading}>
+            {editCategory ? 'Save Changes' : 'Create Category'}
+          </Button>
         </div>
       </form>
     </Dialog>
@@ -178,8 +217,23 @@ export default function CategoriesPage() {
   const [serviceCategoryId, setServiceCategoryId] = React.useState<string | null>(null);
   const [editServiceId, setEditServiceId] = React.useState<string | null>(null);
 
-  const openCreate = () => { setEditCategoryId(null); setDialogOpen(true); };
-  const openEdit = (cat: Category) => { setEditCategoryId(cat.id); setDialogOpen(true); };
+  const nextSortOrder = React.useMemo(() => {
+    const used = new Set((categories ?? []).map((c) => c.sortOrder));
+    let candidate = 0;
+    while (used.has(candidate)) {
+      candidate++;
+    }
+    return candidate;
+  }, [categories]);
+
+  const openCreate = () => {
+    setEditCategoryId(null);
+    setDialogOpen(true);
+  };
+  const openEdit = (cat: Category) => {
+    setEditCategoryId(cat.id);
+    setDialogOpen(true);
+  };
   const openAddSubcategory = (categoryId: string) => {
     setEditServiceId(null);
     setServiceCategoryId(categoryId);
@@ -196,14 +250,20 @@ export default function CategoriesPage() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-xl font-bold text-[#111827]">Categories</h1>
-          <p className="mt-0.5 text-sm text-[#6B7280]">{categories?.length ?? 0} service categories</p>
+          <p className="mt-0.5 text-sm text-[#6B7280]">
+            {categories?.length ?? 0} service categories
+          </p>
         </div>
-        <Button onClick={openCreate} leftIcon={<Plus className="h-4 w-4" />}>New Category</Button>
+        <Button onClick={openCreate} leftIcon={<Plus className="h-4 w-4" />}>
+          New Category
+        </Button>
       </div>
 
       {isLoading ? (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-28 rounded-xl" />)}
+          {Array.from({ length: 6 }).map((_, i) => (
+            <Skeleton key={i} className="h-28 rounded-xl" />
+          ))}
         </div>
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -212,7 +272,11 @@ export default function CategoriesPage() {
               <div className="flex items-start justify-between">
                 <div className="flex items-center gap-3">
                   {cat.iconUrl ? (
-                    <img src={cat.iconUrl} alt={cat.name} className="h-10 w-10 rounded-lg object-cover" />
+                    <img
+                      src={cat.iconUrl}
+                      alt={cat.name}
+                      className="h-10 w-10 rounded-lg object-cover"
+                    />
                   ) : (
                     <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#F3F4F6] text-lg">
                       ⚡
@@ -241,7 +305,12 @@ export default function CategoriesPage() {
                   >
                     Subcategory
                   </Button>
-                  <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => openEdit(cat)}>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-7 w-7"
+                    onClick={() => openEdit(cat)}
+                  >
                     <Pencil className="h-3.5 w-3.5" />
                   </Button>
                   <Button
@@ -263,6 +332,7 @@ export default function CategoriesPage() {
         open={dialogOpen}
         onClose={() => setDialogOpen(false)}
         editCategoryId={editCategoryId}
+        defaultSortOrder={nextSortOrder}
         onAddSubcategory={openAddSubcategory}
         onEditSubcategory={openEditSubcategory}
       />
@@ -282,14 +352,19 @@ export default function CategoriesPage() {
         description={`Are you sure you want to delete "${deleteConfirm?.name}"? This action cannot be undone.`}
       >
         <div className="flex justify-end gap-2">
-          <Button variant="secondary" onClick={() => setDeleteConfirm(null)}>Cancel</Button>
+          <Button variant="secondary" onClick={() => setDeleteConfirm(null)}>
+            Cancel
+          </Button>
           <Button
             variant="danger"
             loading={deleteMutation.isPending}
             onClick={() =>
               deleteConfirm &&
               deleteMutation.mutate(deleteConfirm.id, {
-                onSuccess: () => { toast.success('Category deleted'); setDeleteConfirm(null); },
+                onSuccess: () => {
+                  toast.success('Category deleted');
+                  setDeleteConfirm(null);
+                },
               })
             }
           >
