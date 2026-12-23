@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/error/error_message.dart';
@@ -113,16 +114,19 @@ class AuthNotifier extends Notifier<AuthState> {
     }
   }
 
-  /// Logout: clear tokens and update state.
+  /// Logout: clear tokens and update state immediately, revoking on backend best-effort.
   Future<void> logout() async {
-    try {
-      await _repo.logout();
-    } catch (e) {
-      debugPrint('[AuthNotifier] Logout API call failed: $e');
-    }
+    final token = await _storage.getAccessToken();
     await _storage.clearAll();
     _resetUserSession();
     state = const AuthUnauthenticated();
+    if (token != null && token.isNotEmpty) {
+      unawaited(
+        _repo.logout(accessToken: token).catchError((Object e) {
+          debugPrint('[AuthNotifier] Logout API call failed: $e');
+        }),
+      );
+    }
   }
 
   /// Called by AuthInterceptor when tokens are irrecoverably expired.

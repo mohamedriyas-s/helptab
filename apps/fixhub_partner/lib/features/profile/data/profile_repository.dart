@@ -68,12 +68,14 @@ class TechnicianProfile {
   bool get isVerified => verificationStatus == 'VERIFIED';
 
   /// Profile is considered complete when the technician has set a name,
-  /// selected at least one specialization, and at least one service area.
+  /// selected at least one specialization, at least one service area,
+  /// and uploaded at least one KYC document.
   bool get isProfileComplete =>
       isVerified ||
       ((name?.isNotEmpty ?? false) &&
           specializations.isNotEmpty &&
-          serviceAreas.isNotEmpty);
+          serviceAreas.isNotEmpty &&
+          documents.isNotEmpty);
 }
 
 class ProfileRepository {

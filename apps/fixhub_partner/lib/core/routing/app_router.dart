@@ -76,8 +76,12 @@ final routerProvider = Provider<GoRouter>((ref) {
           location == '/login' ||
           location == '/otp';
 
-      // If authenticated and on auth page, redirect to dashboard
-      if (authState is AuthAuthenticated && isOnAuthPage && location != '/splash') {
+      // If authenticated and on auth page, redirect to dashboard.
+      // Exclude /splash and /otp because they fetch the profile and route to /setup or /dashboard.
+      if (authState is AuthAuthenticated &&
+          isOnAuthPage &&
+          location != '/splash' &&
+          location != '/otp') {
         return '/dashboard';
       }
 

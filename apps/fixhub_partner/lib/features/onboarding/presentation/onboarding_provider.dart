@@ -243,7 +243,7 @@ class SetupWizardNotifier extends Notifier<SetupWizardState> {
   }
 
   void nextStep() {
-    if (state.step < 2) state = state.copyWith(step: state.step + 1);
+    if (state.step < 3) state = state.copyWith(step: state.step + 1);
   }
 
   void prevStep() {

@@ -2,7 +2,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:image_picker/image_picker.dart';
+import 'package:file_picker/file_picker.dart';
 import '../../../core/config/theme/app_colors.dart';
 import '../../../core/config/theme/app_spacing.dart';
 import '../../../core/config/theme/app_radius.dart';
@@ -114,7 +114,7 @@ class _WizardHeader extends StatelessWidget {
                         ),
                   ),
                   Text(
-                    'Step ${currentStep + 1} of 3 — ${_stepLabels[currentStep]}',
+                    'Step ${currentStep + 1} of 4 — ${_stepLabels[currentStep]}',
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
                           color: AppColors.textSecondary,
                         ),
@@ -126,11 +126,11 @@ class _WizardHeader extends StatelessWidget {
           const SizedBox(height: AppSpacing.base),
           // Progress bar
           Row(
-            children: List.generate(3, (i) {
+            children: List.generate(4, (i) {
               final done = i <= currentStep;
               return Expanded(
                 child: Container(
-                  margin: EdgeInsets.only(right: i < 2 ? 6 : 0),
+                  margin: EdgeInsets.only(right: i < 3 ? 6 : 0),
                   height: 4,
                   decoration: BoxDecoration(
                     color: done ? AppColors.primary : AppColors.border,
@@ -170,21 +170,43 @@ class _Step1BasicInfoState extends ConsumerState<_Step1BasicInfo> {
     String initialName = s.name ?? '';
     String initialPhone = s.phone ?? '';
     String initialEmail = s.email ?? '';
-    if (initialName.isEmpty && authState is AuthAuthenticated && authState.user.name != null && authState.user.name!.isNotEmpty) {
+    bool needsNameSync = false;
+    bool needsPhoneSync = false;
+    bool needsEmailSync = false;
+
+    if (initialName.isEmpty &&
+        authState is AuthAuthenticated &&
+        authState.user.name != null &&
+        authState.user.name!.isNotEmpty) {
       initialName = authState.user.name!;
-      ref.read(setupWizardProvider.notifier).setName(initialName);
+      needsNameSync = true;
     }
-    if (initialPhone.isEmpty && authState is AuthAuthenticated && authState.user.phone.isNotEmpty) {
+    if (initialPhone.isEmpty &&
+        authState is AuthAuthenticated &&
+        authState.user.phone.isNotEmpty) {
       initialPhone = authState.user.phone;
-      ref.read(setupWizardProvider.notifier).setPhone(initialPhone);
+      needsPhoneSync = true;
     }
-    if (initialEmail.isEmpty && authState is AuthAuthenticated && authState.user.email != null && authState.user.email!.isNotEmpty) {
+    if (initialEmail.isEmpty &&
+        authState is AuthAuthenticated &&
+        authState.user.email != null &&
+        authState.user.email!.isNotEmpty) {
       initialEmail = authState.user.email!;
-      ref.read(setupWizardProvider.notifier).setEmail(initialEmail);
+      needsEmailSync = true;
     }
     _nameCtrl = TextEditingController(text: initialName);
     _phoneCtrl = TextEditingController(text: initialPhone);
     _emailCtrl = TextEditingController(text: initialEmail);
+
+    if (needsNameSync || needsPhoneSync || needsEmailSync) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final notifier = ref.read(setupWizardProvider.notifier);
+        if (needsNameSync) notifier.setName(initialName);
+        if (needsPhoneSync) notifier.setPhone(initialPhone);
+        if (needsEmailSync) notifier.setEmail(initialEmail);
+      });
+    }
   }
 
   @override
@@ -798,14 +820,19 @@ class _Step4KycDocuments extends ConsumerWidget {
   ];
 
   Future<void> _pickDocument(BuildContext context, WidgetRef ref) async {
-    final picker = ImagePicker();
-    final picked = await picker.pickImage(source: ImageSource.gallery);
-    if (picked == null) return;
+    final files = await FilePicker.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: ['jpg', 'jpeg', 'png', 'webp', 'pdf'],
+    );
+    if (files.isEmpty) return;
 
-    final file = File(picked.path);
-    final sizeBytes = await file.length();
+    final picked = files.first;
+    final path = picked.path;
+    if (path == null) return;
+
+    final sizeBytes = await File(path).length();
     ref.read(setupWizardProvider.notifier).attachKycDocument(
-          path: picked.path,
+          path: path,
           fileName: picked.name,
           sizeBytes: sizeBytes,
         );
@@ -851,7 +878,7 @@ class _Step4KycDocuments extends ConsumerWidget {
               SizedBox(width: AppSpacing.sm),
               Expanded(
                 child: Text(
-                  'Max file size: 5MB (JPG, PNG, or WEBP).',
+                  'Max file size: 5MB (JPG, PNG, WEBP, or PDF).',
                   style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
                 ),
               ),

@@ -17,11 +17,9 @@ import {
   Skeleton,
 } from '@/components/ui';
 import {
-  MAX_KYC_DOCUMENT_SIZE_BYTES,
   useTechnician,
   useUpdateTechnicianDetails,
   useUpdateTechnicianStatus,
-  useUploadTechnicianDocument,
   useVerifyTechnician,
 } from '@/lib/api/queries/use-technicians';
 import type { Technician, VerificationStatus } from '@/lib/types';
@@ -171,7 +169,6 @@ export default function TechnicianProfilePage({ params }: { params: Promise<{ id
     type: 'verify' | 'reject' | 'suspend' | 'activate' | null;
   }>({ open: false, type: null });
   const [editDialogOpen, setEditDialogOpen] = React.useState(false);
-  const uploadDocMutation = useUploadTechnicianDocument();
 
   if (isLoading) {
     return (
@@ -332,38 +329,8 @@ export default function TechnicianProfilePage({ params }: { params: Promise<{ id
       </div>
 
       <Card>
-        <CardHeader className="flex flex-row items-center justify-between">
-          <div>
-            <CardTitle>Documents</CardTitle>
-            <p className="text-xs text-[#6B7280] mt-0.5">Max file size: 5MB (stored in S3)</p>
-          </div>
-          <label className="cursor-pointer">
-            <input
-              type="file"
-              accept="image/*,.pdf"
-              className="hidden"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (!file) return;
-                if (file.size > MAX_KYC_DOCUMENT_SIZE_BYTES) {
-                  toast.error('Document size must not exceed 5MB');
-                  e.target.value = '';
-                  return;
-                }
-                uploadDocMutation.mutate(
-                  { technicianId: tech.id, documentType: 'AADHAAR', file },
-                  {
-                    onSuccess: () => toast.success('KYC document uploaded to S3'),
-                    onError: () => toast.error('Failed to upload KYC document'),
-                  },
-                );
-                e.target.value = '';
-              }}
-            />
-            <span className="inline-flex items-center rounded-lg border border-[#E5E7EB] bg-white px-3 py-1.5 text-xs font-medium text-[#374151] hover:bg-[#F9FAFB]">
-              {uploadDocMutation.isPending ? 'Uploading...' : 'Upload Document'}
-            </span>
-          </label>
+        <CardHeader>
+          <CardTitle>Documents</CardTitle>
         </CardHeader>
         <CardContent>
           {tech.documents && tech.documents.length > 0 ? (

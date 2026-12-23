@@ -10,11 +10,9 @@ import { DataTable, SortableHeader } from '@/components/data-table/data-table';
 import { Avatar, Badge, Button, Dialog, Select } from '@/components/ui';
 import { useServiceAreas } from '@/lib/api/queries/use-service-areas';
 import {
-  MAX_KYC_DOCUMENT_SIZE_BYTES,
   useCreateTechnician,
   useTechnicians,
   useUpdateTechnicianStatus,
-  useUploadTechnicianDocument,
 } from '@/lib/api/queries/use-technicians';
 import type { Technician, VerificationStatus } from '@/lib/types';
 import { formatDate, verificationStatusVariant } from '@/lib/utils';
@@ -37,26 +35,18 @@ function CreateTechnicianDialog({ open, onClose }: { open: boolean; onClose: () 
   const [name, setName] = React.useState('');
   const [phone, setPhone] = React.useState('');
   const [email, setEmail] = React.useState('');
-  const [docType, setDocType] = React.useState<
-    'AADHAAR' | 'PAN' | 'DRIVING_LICENSE' | 'CERTIFICATE'
-  >('AADHAAR');
-  const [kycFile, setKycFile] = React.useState<File | null>(null);
   const createMutation = useCreateTechnician();
-  const uploadDocMutation = useUploadTechnicianDocument();
 
   React.useEffect(() => {
     if (open) {
       setName('');
       setPhone('');
       setEmail('');
-      setDocType('AADHAAR');
-      setKycFile(null);
     }
   }, [open]);
 
   const trimmedPhone = phone.trim();
   const isPhoneInvalid = trimmedPhone.length > 0 && !/^\d{10}$/.test(trimmedPhone);
-  const isFileTooLarge = Boolean(kycFile && kycFile.size > MAX_KYC_DOCUMENT_SIZE_BYTES);
 
   const handleCreate = () => {
     if (!name.trim() || (!email.trim() && !trimmedPhone)) {
@@ -65,9 +55,6 @@ function CreateTechnicianDialog({ open, onClose }: { open: boolean; onClose: () 
     if (isPhoneInvalid) {
       return toast.error('Enter a valid 10-digit mobile number');
     }
-    if (isFileTooLarge) {
-      return toast.error('KYC document size must not exceed 5MB');
-    }
     createMutation.mutate(
       {
         name: name.trim(),
@@ -75,22 +62,8 @@ function CreateTechnicianDialog({ open, onClose }: { open: boolean; onClose: () 
         phone: trimmedPhone || undefined,
       },
       {
-        onSuccess: async (res: { data?: { id?: string } }) => {
-          const createdId = res?.data?.id;
-          if (kycFile && createdId) {
-            try {
-              await uploadDocMutation.mutateAsync({
-                technicianId: createdId,
-                documentType: docType,
-                file: kycFile,
-              });
-              toast.success('Technician created and KYC document uploaded');
-            } catch {
-              toast.error('Technician created, but KYC document upload failed');
-            }
-          } else {
-            toast.success('Technician created successfully');
-          }
+        onSuccess: () => {
+          toast.success('Technician created successfully');
           onClose();
         },
         onError: () => toast.error('Failed to create technician'),
@@ -144,37 +117,6 @@ function CreateTechnicianDialog({ open, onClose }: { open: boolean; onClose: () 
             <p className="mt-1 text-xs text-[#EF4444]">Enter a valid 10-digit mobile number</p>
           )}
         </div>
-        <div className="rounded-lg border border-[#E5E7EB] bg-[#F8F8F7] p-3 space-y-2">
-          <div className="flex items-center justify-between">
-            <label htmlFor="tech-kyc-file" className="text-sm font-medium text-[#374151]">
-              KYC Document (Optional)
-            </label>
-            <span className="text-[11px] text-[#6B7280]">Max size: 5MB</span>
-          </div>
-          <div className="grid grid-cols-2 gap-2">
-            <select
-              aria-label="KYC Document Type"
-              className="rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-xs text-[#374151]"
-              value={docType}
-              onChange={(e) => setDocType(e.target.value as typeof docType)}
-            >
-              <option value="AADHAAR">Aadhaar Card</option>
-              <option value="PAN">PAN Card</option>
-              <option value="DRIVING_LICENSE">Driving License</option>
-              <option value="CERTIFICATE">Certificate</option>
-            </select>
-            <input
-              id="tech-kyc-file"
-              type="file"
-              accept="image/*,.pdf"
-              className="text-xs text-[#374151] file:mr-2 file:rounded file:border-0 file:bg-[#1F2937] file:px-2.5 file:py-1 file:text-xs file:font-medium file:text-white"
-              onChange={(e) => setKycFile(e.target.files?.[0] ?? null)}
-            />
-          </div>
-          {isFileTooLarge && (
-            <p className="text-xs text-[#EF4444]">Document size must not exceed 5MB</p>
-          )}
-        </div>
         <div className="flex justify-end gap-2 pt-2">
           <Button variant="secondary" onClick={onClose}>
             Cancel
@@ -182,10 +124,8 @@ function CreateTechnicianDialog({ open, onClose }: { open: boolean; onClose: () 
           <Button
             variant="primary"
             onClick={handleCreate}
-            loading={createMutation.isPending || uploadDocMutation.isPending}
-            disabled={
-              !name.trim() || (!email.trim() && !trimmedPhone) || isPhoneInvalid || isFileTooLarge
-            }
+            loading={createMutation.isPending}
+            disabled={!name.trim() || (!email.trim() && !trimmedPhone) || isPhoneInvalid}
           >
             Create Technician
           </Button>

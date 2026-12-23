@@ -58,9 +58,21 @@ class AuthRepository {
   }
 
   /// POST /auth/logout
-  Future<void> logout() async {
+  Future<void> logout({String? accessToken}) async {
     try {
-      await _dio.post(ApiEndpoints.logout);
+      await _dio.post(
+        ApiEndpoints.logout,
+        options: accessToken != null && accessToken.isNotEmpty
+            ? Options(
+                headers: {'Authorization': 'Bearer $accessToken'},
+                sendTimeout: const Duration(seconds: 5),
+                receiveTimeout: const Duration(seconds: 5),
+              )
+            : Options(
+                sendTimeout: const Duration(seconds: 5),
+                receiveTimeout: const Duration(seconds: 5),
+              ),
+      );
     } catch (_) {
       // Always clear local storage even if logout API fails
     }
