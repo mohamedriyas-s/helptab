@@ -200,16 +200,20 @@ class _FinalOtpVerificationViewState
                   ),
                 ),
                 if (!isPaid)
-                  IconButton(
-                    onPressed: _isRefreshing ? null : () => _refreshPaymentStatus(),
-                    tooltip: 'Check Payment Status',
-                    icon: _isRefreshing
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.refresh_rounded, color: AppColors.warning),
+                  Semantics(
+                    identifier: 'partner_final_otp_refresh_icon_btn',
+                    child: IconButton(
+                      key: const ValueKey('partner_final_otp_refresh_icon_btn'),
+                      onPressed: _isRefreshing ? null : () => _refreshPaymentStatus(),
+                      tooltip: 'Check Payment Status',
+                      icon: _isRefreshing
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.refresh_rounded, color: AppColors.warning),
+                    ),
                   ),
               ],
             ),
@@ -291,8 +295,11 @@ class _FinalOtpVerificationViewState
           ),
           const SizedBox(height: AppSpacing.md),
 
-          TextField(
-            controller: _otpCtrl,
+          Semantics(
+            identifier: 'partner_final_otp_input',
+            child: TextField(
+              key: const ValueKey('partner_final_otp_input'),
+              controller: _otpCtrl,
             keyboardType: TextInputType.number,
             maxLength: 4,
             enabled: isPaid,
@@ -315,9 +322,11 @@ class _FinalOtpVerificationViewState
               ),
             ),
           ),
+          ),
           const SizedBox(height: AppSpacing.lg),
 
           FpButton(
+            automationId: 'partner_final_otp_verify_btn',
             label: '✅ Verify OTP & Complete Job',
             isLoading: _isVerifying,
             onPressed: isPaid && !_isVerifying ? _verifyOtp : null,
@@ -326,6 +335,7 @@ class _FinalOtpVerificationViewState
           if (!isPaid && isOnline) ...[
             const SizedBox(height: AppSpacing.md),
             FpButton(
+              automationId: 'partner_final_otp_refresh_btn',
               label: _isRefreshing ? 'Checking Payment...' : '↻ Refresh Payment Status',
               variant: FpButtonVariant.secondary,
               isLoading: _isRefreshing,

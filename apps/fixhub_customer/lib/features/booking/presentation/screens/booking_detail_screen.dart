@@ -563,38 +563,50 @@ class BookingDetailScreen extends ConsumerWidget {
                 const SizedBox(height: AppSpacing.lg),
                 SizedBox(
                   width: double.infinity,
-                  child: ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.error,
-                      foregroundColor: AppColors.surface,
-                      padding: const EdgeInsets.symmetric(vertical: 16),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                    ),
-                    onPressed: () {
-                      showDialog(
-                        context: context,
-                        builder: (ctx) => AlertDialog(
-                          title: const Text('Cancel Booking'),
-                          content: const Text('Are you sure you want to cancel this booking?'),
-                          actions: [
-                            TextButton(
-                              onPressed: () => Navigator.pop(ctx),
-                              child: const Text('No'),
-                            ),
-                            TextButton(
-                              onPressed: () {
-                                Navigator.pop(ctx);
-                                ref.read(bookingActionProvider.notifier).cancelBooking(booking.id, 'User requested cancellation');
-                              },
-                              child: const Text('Yes, Cancel', style: TextStyle(color: AppColors.error)),
-                            ),
-                          ],
+                  child: Semantics(
+                    identifier: 'customer_booking_detail_cancel_btn',
+                    child: ElevatedButton(
+                      key: const ValueKey('customer_booking_detail_cancel_btn'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.error,
+                        foregroundColor: AppColors.surface,
+                        padding: const EdgeInsets.symmetric(vertical: 16),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16),
                         ),
-                      );
-                    },
-                    child: const Text('Cancel Booking'),
+                      ),
+                      onPressed: () {
+                        showDialog(
+                          context: context,
+                          builder: (ctx) => AlertDialog(
+                            title: const Text('Cancel Booking'),
+                            content: const Text('Are you sure you want to cancel this booking?'),
+                            actions: [
+                              Semantics(
+                                identifier: 'customer_booking_cancel_no_btn',
+                                child: TextButton(
+                                  key: const ValueKey('customer_booking_cancel_no_btn'),
+                                  onPressed: () => Navigator.pop(ctx),
+                                  child: const Text('No'),
+                                ),
+                              ),
+                              Semantics(
+                                identifier: 'customer_booking_cancel_yes_btn',
+                                child: TextButton(
+                                  key: const ValueKey('customer_booking_cancel_yes_btn'),
+                                  onPressed: () {
+                                    Navigator.pop(ctx);
+                                    ref.read(bookingActionProvider.notifier).cancelBooking(booking.id, 'User requested cancellation');
+                                  },
+                                  child: const Text('Yes, Cancel', style: TextStyle(color: AppColors.error)),
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                      child: const Text('Cancel Booking'),
+                    ),
                   ),
                 ),
               ],
@@ -643,34 +655,42 @@ class BookingDetailScreen extends ConsumerWidget {
               if (booking.statusType == BookingStatusType.enRoute)
                 SizedBox(
                   width: double.infinity,
-                  child: ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.buttonPrimary,
-                      foregroundColor: AppColors.surface,
-                      padding: const EdgeInsets.symmetric(vertical: 16),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                  child: Semantics(
+                    identifier: 'customer_booking_detail_track_btn',
+                    child: ElevatedButton(
+                      key: const ValueKey('customer_booking_detail_track_btn'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.buttonPrimary,
+                        foregroundColor: AppColors.surface,
+                        padding: const EdgeInsets.symmetric(vertical: 16),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                      ),
+                      onPressed: () {
+                        context.pushNamed('bookingTracking', pathParameters: {'id': booking.id});
+                      },
+                      child: const Text('Track Technician'),
                     ),
-                    onPressed: () {
-                      context.pushNamed('bookingTracking', pathParameters: {'id': booking.id});
-                    },
-                    child: const Text('Track Technician'),
                   ),
                 ),
 
               if ([BookingStatusType.arrived, BookingStatusType.inProgress].contains(booking.statusType))
                 SizedBox(
                   width: double.infinity,
-                  child: ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.buttonPrimary,
-                      foregroundColor: AppColors.surface,
-                      padding: const EdgeInsets.symmetric(vertical: 16),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                  child: Semantics(
+                    identifier: 'customer_booking_detail_progress_btn',
+                    child: ElevatedButton(
+                      key: const ValueKey('customer_booking_detail_progress_btn'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.buttonPrimary,
+                        foregroundColor: AppColors.surface,
+                        padding: const EdgeInsets.symmetric(vertical: 16),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                      ),
+                      onPressed: () {
+                        context.pushNamed('bookingProgress', pathParameters: {'id': booking.id});
+                      },
+                      child: const Text('View Job Progress'),
                     ),
-                    onPressed: () {
-                      context.pushNamed('bookingProgress', pathParameters: {'id': booking.id});
-                    },
-                    child: const Text('View Job Progress'),
                   ),
                 ),
 
@@ -1043,17 +1063,21 @@ class _BookingIssueDetailsCard extends StatelessWidget {
             const SizedBox(height: AppSpacing.md),
             SizedBox(
               width: double.infinity,
-              child: OutlinedButton(
-                onPressed: () {
-                  context.push(RouteNames.addIssueDetailsPath(booking.id));
-                },
-                style: OutlinedButton.styleFrom(
-                  side: const BorderSide(color: AppColors.border),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(AppRadius.small),
+              child: Semantics(
+                identifier: 'customer_booking_detail_add_issue_btn',
+                child: OutlinedButton(
+                  key: const ValueKey('customer_booking_detail_add_issue_btn'),
+                  onPressed: () {
+                    context.push(RouteNames.addIssueDetailsPath(booking.id));
+                  },
+                  style: OutlinedButton.styleFrom(
+                    side: const BorderSide(color: AppColors.border),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(AppRadius.small),
+                    ),
                   ),
+                  child: const Text('Add Issue Photos & Notes'),
                 ),
-                child: const Text('Add Issue Photos & Notes'),
               ),
             ),
           ],

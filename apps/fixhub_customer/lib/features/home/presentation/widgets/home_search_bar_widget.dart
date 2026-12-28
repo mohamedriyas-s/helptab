@@ -10,6 +10,7 @@ class HomeSearchBarWidget extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return FixHubSearchBar(
+      automationId: 'customer_home_search_input',
       hint: 'Search for services...',
       onTap: () {
         showSearch(

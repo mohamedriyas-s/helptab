@@ -249,13 +249,17 @@ class AboutScreen extends StatelessWidget {
           ),
         ),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text(
-              'Close',
-              style: TextStyle(
-                color: AppColors.buttonPrimary,
-                fontWeight: FontWeight.w600,
+          Semantics(
+            identifier: 'customer_about_dialog_close_btn',
+            child: TextButton(
+              key: const ValueKey('customer_about_dialog_close_btn'),
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text(
+                'Close',
+                style: TextStyle(
+                  color: AppColors.buttonPrimary,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
           ),

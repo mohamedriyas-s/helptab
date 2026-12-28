@@ -76,8 +76,11 @@ class TechnicianContactCard extends StatelessWidget {
               borderRadius: BorderRadius.circular(16),
               border: Border.all(color: AppColors.border),
             ),
-            child: IconButton(
-              icon: const Icon(Icons.call_rounded, color: AppColors.textPrimary),
+            child: Semantics(
+              identifier: 'customer_technician_call_btn',
+              child: IconButton(
+                key: const ValueKey('customer_technician_call_btn'),
+                icon: const Icon(Icons.call_rounded, color: AppColors.textPrimary),
               onPressed: () {
                 // TODO: Launch dialer
               },

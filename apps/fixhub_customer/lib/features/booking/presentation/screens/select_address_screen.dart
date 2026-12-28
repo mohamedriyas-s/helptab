@@ -408,17 +408,25 @@ class _SelectAddressScreenState extends ConsumerState<SelectAddressScreen> {
                             Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                IconButton(
-                                  tooltip: 'Edit Address',
-                                  icon: const Icon(Icons.edit_outlined, size: 18, color: AppColors.textSecondary),
-                                  onPressed: () {
-                                    context.push('/add-address', extra: address);
-                                  },
+                                Semantics(
+                                  identifier: 'customer_select_addr_edit_btn_$index',
+                                  child: IconButton(
+                                    key: ValueKey('customer_select_addr_edit_btn_$index'),
+                                    tooltip: 'Edit Address',
+                                    icon: const Icon(Icons.edit_outlined, size: 18, color: AppColors.textSecondary),
+                                    onPressed: () {
+                                      context.push('/add-address', extra: address);
+                                    },
+                                  ),
                                 ),
-                                IconButton(
-                                  tooltip: 'Delete Address',
-                                  icon: const Icon(Icons.delete_outline, size: 18, color: AppColors.error),
-                                  onPressed: () => _confirmDelete(address),
+                                Semantics(
+                                  identifier: 'customer_select_addr_delete_btn_$index',
+                                  child: IconButton(
+                                    key: ValueKey('customer_select_addr_delete_btn_$index'),
+                                    tooltip: 'Delete Address',
+                                    icon: const Icon(Icons.delete_outline, size: 18, color: AppColors.error),
+                                    onPressed: () => _confirmDelete(address),
+                                  ),
                                 ),
                                 if (isSelected)
                                   const Icon(
@@ -438,6 +446,7 @@ class _SelectAddressScreenState extends ConsumerState<SelectAddressScreen> {
                 child: Padding(
                   padding: const EdgeInsets.all(AppSpacing.screenPadding),
                   child: FixHubButton(
+                    automationId: 'customer_select_addr_continue_btn',
                     label: _isChecking ? 'Checking Availability...' : 'Continue to Time Slot',
                     isLoading: _isChecking,
                     onPressed: _selectedAddress != null && !_isChecking ? _handleContinue : null,

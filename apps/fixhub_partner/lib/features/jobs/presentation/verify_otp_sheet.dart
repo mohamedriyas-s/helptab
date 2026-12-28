@@ -217,8 +217,11 @@ class _VerifyOtpSheetState extends ConsumerState<_VerifyOtpSheet> {
                       // Invisible real TextField to capture keyboard events
                       Opacity(
                         opacity: 0.0,
-                        child: TextField(
-                          controller: _otpController,
+                        child: Semantics(
+                          identifier: 'partner_start_otp_input',
+                          child: TextField(
+                            key: const ValueKey('partner_start_otp_input'),
+                            controller: _otpController,
                           focusNode: _focusNode,
                           autofocus: true,
                           keyboardType: TextInputType.number,
@@ -232,6 +235,7 @@ class _VerifyOtpSheetState extends ConsumerState<_VerifyOtpSheet> {
                               _verifyAndStart();
                             }
                           },
+                        ),
                         ),
                       ),
                     ],
@@ -276,6 +280,7 @@ class _VerifyOtpSheetState extends ConsumerState<_VerifyOtpSheet> {
 
                   // Actions
                   FpButton(
+                    automationId: 'partner_start_otp_verify_btn',
                     label: 'Verify & Start Work',
                     isLoading: _isSubmitting,
                     onPressed: _canSubmit ? _verifyAndStart : null,
@@ -284,11 +289,15 @@ class _VerifyOtpSheetState extends ConsumerState<_VerifyOtpSheet> {
                   const SizedBox(height: AppSpacing.xs),
 
                   Center(
-                    child: TextButton(
-                      onPressed: _isSubmitting ? null : () => Navigator.pop(context),
-                      child: const Text(
-                        'Cancel',
-                        style: TextStyle(color: AppColors.textSecondary),
+                    child: Semantics(
+                      identifier: 'partner_start_otp_cancel_btn',
+                      child: TextButton(
+                        key: const ValueKey('partner_start_otp_cancel_btn'),
+                        onPressed: _isSubmitting ? null : () => Navigator.pop(context),
+                        child: const Text(
+                          'Cancel',
+                          style: TextStyle(color: AppColors.textSecondary),
+                        ),
                       ),
                     ),
                   ),

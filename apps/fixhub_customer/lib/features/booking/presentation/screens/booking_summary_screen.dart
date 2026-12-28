@@ -351,6 +351,7 @@ class _BookingSummaryScreenState extends ConsumerState<BookingSummaryScreen> {
             child: Padding(
               padding: const EdgeInsets.all(AppSpacing.screenPadding),
               child: FixHubButton(
+                automationId: 'customer_booking_summary_pay_btn',
                 label: 'Proceed to Pay ₹${total.toStringAsFixed(0)}',
                 isLoading: _isSubmitting,
                 onPressed: () => _proceedToPay(total),

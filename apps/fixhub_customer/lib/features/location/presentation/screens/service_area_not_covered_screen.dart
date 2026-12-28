@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/config/theme/app_colors.dart';
 import '../../../../core/config/theme/app_spacing.dart';
 import '../../../../core/router/route_names.dart';
+import '../../../../core/widgets/automation_id.dart';
 import '../../../../core/widgets/fixhub_button.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
 import '../providers/location_provider.dart';
@@ -421,56 +422,66 @@ class _NotifyMeSheetState extends ConsumerState<_NotifyMeSheet> {
             const SizedBox(height: AppSpacing.xl),
             
             // Name Field
-            TextFormField(
-              controller: _nameController,
-              decoration: InputDecoration(
-                labelText: 'Name',
-                hintText: 'John Doe',
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(AppSpacing.sm),
+            AutomationId(
+              id: 'customer_area_request_name_input',
+              child: TextFormField(
+                controller: _nameController,
+                decoration: InputDecoration(
+                  labelText: 'Name',
+                  hintText: 'John Doe',
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(AppSpacing.sm),
+                  ),
                 ),
+                validator: (v) => v == null || v.isEmpty ? 'Name is required' : null,
               ),
-              validator: (v) => v == null || v.isEmpty ? 'Name is required' : null,
             ),
             const SizedBox(height: AppSpacing.md),
             
             // Phone Field
-            TextFormField(
-              controller: _phoneController,
-              keyboardType: TextInputType.phone,
-              decoration: InputDecoration(
-                labelText: 'Phone Number',
-                hintText: '9876543210',
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(AppSpacing.sm),
+            AutomationId(
+              id: 'customer_area_request_phone_input',
+              child: TextFormField(
+                controller: _phoneController,
+                keyboardType: TextInputType.phone,
+                decoration: InputDecoration(
+                  labelText: 'Phone Number',
+                  hintText: '9876543210',
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(AppSpacing.sm),
+                  ),
                 ),
+                validator: (v) => v == null || v.isEmpty ? 'Phone is required' : null,
               ),
-              validator: (v) => v == null || v.isEmpty ? 'Phone is required' : null,
             ),
             const SizedBox(height: AppSpacing.md),
             
             // Email Field
-            TextFormField(
-              controller: _emailController,
-              keyboardType: TextInputType.emailAddress,
-              decoration: InputDecoration(
-                labelText: 'Email Address',
-                hintText: 'john@example.com',
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(AppSpacing.sm),
+            AutomationId(
+              id: 'customer_area_request_email_input',
+              child: TextFormField(
+                controller: _emailController,
+                keyboardType: TextInputType.emailAddress,
+                decoration: InputDecoration(
+                  labelText: 'Email Address',
+                  hintText: 'john@example.com',
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(AppSpacing.sm),
+                  ),
                 ),
+                validator: (v) {
+                  if (v == null || v.isEmpty) return 'Email is required';
+                  if (!RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$').hasMatch(v)) {
+                    return 'Enter a valid email';
+                  }
+                  return null;
+                },
               ),
-              validator: (v) {
-                if (v == null || v.isEmpty) return 'Email is required';
-                if (!RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$').hasMatch(v)) {
-                  return 'Enter a valid email';
-                }
-                return null;
-              },
             ),
             const SizedBox(height: AppSpacing.xl),
             
             FixHubButton(
+              automationId: 'customer_area_request_submit_btn',
               label: 'Submit',
               isLoading: _isLoading,
               onPressed: _submit,

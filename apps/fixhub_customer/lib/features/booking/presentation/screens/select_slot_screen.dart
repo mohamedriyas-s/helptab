@@ -472,6 +472,7 @@ class _SelectSlotScreenState extends ConsumerState<SelectSlotScreen> {
                     ),
                   ],
                   FixHubButton(
+                    automationId: 'customer_select_slot_confirm_btn',
                     label: _isChecking ? 'Checking Availability...' : 'Confirm & Continue',
                     isLoading: _isChecking,
                     onPressed: (_selectedSlot != null &&

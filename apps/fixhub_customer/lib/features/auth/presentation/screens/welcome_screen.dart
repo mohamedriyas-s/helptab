@@ -150,6 +150,7 @@ class _WelcomeScreenState extends State<WelcomeScreen>
 
                         // CTA
                         FixHubButton(
+                          automationId: 'customer_welcome_get_started_btn',
                           label: 'Get Started',
                           onPressed: () => context.go(RouteNames.login),
                         ),

@@ -566,6 +566,7 @@ class _AddIssueDetailsScreenState
                 Text('Describe the Problem', style: textTheme.titleMedium),
                 const SizedBox(height: AppSpacing.xs),
                 FixHubTextField(
+                  automationId: 'customer_issue_description_input',
                   controller: _descriptionController,
                   hint: 'Explain what happens, when it started, or brand/model...',
                   maxLines: 4,
@@ -605,9 +606,13 @@ class _AddIssueDetailsScreenState
                           style: textTheme.bodySmall?.copyWith(color: AppColors.error),
                         ),
                       ),
-                      TextButton(
-                        onPressed: _loadExistingMedia,
-                        child: const Text('Retry'),
+                      Semantics(
+                        identifier: 'customer_issue_media_retry_btn',
+                        child: TextButton(
+                          key: const ValueKey('customer_issue_media_retry_btn'),
+                          onPressed: _loadExistingMedia,
+                          child: const Text('Retry'),
+                        ),
                       ),
                     ],
                   ),
@@ -618,50 +623,58 @@ class _AddIssueDetailsScreenState
                 Row(
                   children: [
                     Expanded(
-                      child: OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(
-                          minimumSize: const Size.fromHeight(48),
-                          side: const BorderSide(color: AppColors.border),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(AppRadius.small),
+                      child: Semantics(
+                        identifier: 'customer_issue_add_photo_btn',
+                        child: OutlinedButton.icon(
+                          key: const ValueKey('customer_issue_add_photo_btn'),
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size.fromHeight(48),
+                            side: const BorderSide(color: AppColors.border),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(AppRadius.small),
+                            ),
+                            backgroundColor: AppColors.elevatedSurface,
                           ),
-                          backgroundColor: AppColors.elevatedSurface,
-                        ),
-                        icon: const Icon(Icons.add_a_photo_outlined,
-                            size: 18, color: AppColors.textPrimary),
-                        label: Text(
-                          'Add Photo',
-                          style: textTheme.bodyMedium?.copyWith(
-                            fontWeight: FontWeight.w600,
+                          icon: const Icon(Icons.add_a_photo_outlined,
+                              size: 18, color: AppColors.textPrimary),
+                          label: Text(
+                            'Add Photo',
+                            style: textTheme.bodyMedium?.copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
+                          onPressed: (_isSaving || _isLoadingMedia || _loadMediaFailed)
+                              ? null
+                              : () => _showMediaSourceSheet(isVideo: false),
                         ),
-                        onPressed: (_isSaving || _isLoadingMedia || _loadMediaFailed)
-                            ? null
-                            : () => _showMediaSourceSheet(isVideo: false),
                       ),
                     ),
                     const SizedBox(width: AppSpacing.sm),
                     Expanded(
-                      child: OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(
-                          minimumSize: const Size.fromHeight(48),
-                          side: const BorderSide(color: AppColors.border),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(AppRadius.small),
+                      child: Semantics(
+                        identifier: 'customer_issue_add_video_btn',
+                        child: OutlinedButton.icon(
+                          key: const ValueKey('customer_issue_add_video_btn'),
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size.fromHeight(48),
+                            side: const BorderSide(color: AppColors.border),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(AppRadius.small),
+                            ),
+                            backgroundColor: AppColors.elevatedSurface,
                           ),
-                          backgroundColor: AppColors.elevatedSurface,
-                        ),
-                        icon: const Icon(Icons.videocam_outlined,
-                            size: 20, color: AppColors.textPrimary),
-                        label: Text(
-                          'Add Video',
-                          style: textTheme.bodyMedium?.copyWith(
-                            fontWeight: FontWeight.w600,
+                          icon: const Icon(Icons.videocam_outlined,
+                              size: 20, color: AppColors.textPrimary),
+                          label: Text(
+                            'Add Video',
+                            style: textTheme.bodyMedium?.copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
+                          onPressed: (_isSaving || _isLoadingMedia || _loadMediaFailed)
+                              ? null
+                              : () => _showMediaSourceSheet(isVideo: true),
                         ),
-                        onPressed: (_isSaving || _isLoadingMedia || _loadMediaFailed)
-                            ? null
-                            : () => _showMediaSourceSheet(isVideo: true),
                       ),
                     ),
                   ],
@@ -825,18 +838,23 @@ class _AddIssueDetailsScreenState
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   FixHubButton(
+                    automationId: 'customer_issue_save_btn',
                     label: _isSaving ? 'Uploading...' : 'Save Issue Details',
                     isLoading: _isSaving,
                     onPressed: _isSaving ? null : _saveAndSubmit,
                   ),
                   if (!_isSaving) ...[
                     const SizedBox(height: AppSpacing.xs),
-                    TextButton(
-                      onPressed: () => context.pop(),
-                      child: Text(
-                        'Skip for now',
-                        style: textTheme.bodyMedium?.copyWith(
-                          color: AppColors.textSecondary,
+                    Semantics(
+                      identifier: 'customer_issue_skip_btn',
+                      child: TextButton(
+                        key: const ValueKey('customer_issue_skip_btn'),
+                        onPressed: () => context.pop(),
+                        child: Text(
+                          'Skip for now',
+                          style: textTheme.bodyMedium?.copyWith(
+                            color: AppColors.textSecondary,
+                          ),
                         ),
                       ),
                     ),

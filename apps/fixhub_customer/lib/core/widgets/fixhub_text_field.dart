@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'automation_id.dart';
 import '../config/theme/app_colors.dart';
 import '../config/theme/app_spacing.dart';
 
@@ -31,6 +32,7 @@ class FixHubTextField extends StatelessWidget {
     this.textCapitalization = TextCapitalization.none,
     this.prefix,
     this.validator,
+    this.automationId,
   });
 
   final TextEditingController? controller;
@@ -56,23 +58,11 @@ class FixHubTextField extends StatelessWidget {
   final TextCapitalization textCapitalization;
   final Widget? prefix;
   final String? Function(String?)? validator;
+  final String? automationId;
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (label != null) ...[
-          Text(
-            label!,
-            style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                  color: AppColors.textSecondary,
-                ),
-          ),
-          const SizedBox(height: AppSpacing.xs),
-        ],
-        TextFormField(
+    final field = TextFormField(
           controller: controller,
           obscureText: obscureText,
           readOnly: readOnly,
@@ -111,7 +101,25 @@ class FixHubTextField extends StatelessWidget {
                   )
                 : null,
           ),
-        ),
+        );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (label != null) ...[
+          Text(
+            label!,
+            style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                  color: AppColors.textSecondary,
+                ),
+          ),
+          const SizedBox(height: AppSpacing.xs),
+        ],
+        if (automationId != null)
+          AutomationId(id: automationId!, child: field)
+        else
+          field,
       ],
     );
   }

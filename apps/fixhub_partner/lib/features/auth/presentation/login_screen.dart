@@ -101,6 +101,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               ),
               const SizedBox(height: AppSpacing.xl),
               FpButton(
+                automationId: 'partner_login_legal_close_btn',
                 label: 'Close',
                 onPressed: () => Navigator.of(ctx).pop(),
               ),
@@ -213,18 +214,22 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 ),
                 const SizedBox(height: AppSpacing.sm),
 
-                TextFormField(
-                  controller: _emailController,
-                  keyboardType: TextInputType.emailAddress,
-                  autofillHints: const [AutofillHints.email],
-                  decoration: const InputDecoration(hintText: 'you@example.com'),
-                  validator: (value) {
-                    final email = value?.trim() ?? '';
-                    if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)) {
-                      return 'Enter a valid email address';
-                    }
-                    return null;
-                  },
+                Semantics(
+                  identifier: 'partner_login_email_input',
+                  child: TextFormField(
+                    key: const ValueKey('partner_login_email_input'),
+                    controller: _emailController,
+                    keyboardType: TextInputType.emailAddress,
+                    autofillHints: const [AutofillHints.email],
+                    decoration: const InputDecoration(hintText: 'you@example.com'),
+                    validator: (value) {
+                      final email = value?.trim() ?? '';
+                      if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)) {
+                        return 'Enter a valid email address';
+                      }
+                      return null;
+                    },
+                  ),
                 ),
                 const SizedBox(height: AppSpacing.base),
 
@@ -264,6 +269,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
                 // Send OTP button
                 FpButton(
+                  automationId: 'partner_login_send_otp_btn',
                   label: 'Send OTP',
                   isLoading: _isLoading,
                   onPressed: _sendOtp,

@@ -247,8 +247,11 @@ class _FinalAmountSheetState extends ConsumerState<FinalAmountSheet> {
                 ),
           ),
           const SizedBox(height: AppSpacing.xs),
-          TextField(
-            controller: _amountCtrl,
+          Semantics(
+            identifier: 'partner_final_amount_input',
+            child: TextField(
+              key: const ValueKey('partner_final_amount_input'),
+              controller: _amountCtrl,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             inputFormatters: [
               FilteringTextInputFormatter.allow(
@@ -277,10 +280,12 @@ class _FinalAmountSheetState extends ConsumerState<FinalAmountSheet> {
               ),
             ),
           ),
+          ),
           const SizedBox(height: AppSpacing.md),
 
           if (_enteredAmount == 0)
             FpButton(
+              automationId: 'partner_final_complete_no_extra_btn',
               label: 'Complete Job (No Extra Charge)',
               variant: FpButtonVariant.primary,
               isLoading: _isLoading,
@@ -289,6 +294,7 @@ class _FinalAmountSheetState extends ConsumerState<FinalAmountSheet> {
           else ...[
             // Button 1: Pay on Cash (Directly beneath amount field)
             FpButton(
+              automationId: 'partner_final_pay_cash_btn',
               label: '💵 Pay on Cash',
               variant: FpButtonVariant.secondary,
               isLoading: _isLoading,
@@ -300,6 +306,7 @@ class _FinalAmountSheetState extends ConsumerState<FinalAmountSheet> {
 
             // Button 2: Request Online Payment
             FpButton(
+              automationId: 'partner_final_pay_online_btn',
               label: '💳 Request Online Payment',
               variant: FpButtonVariant.primary,
               isLoading: _isLoading,

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/config/theme/app_colors.dart';
 import '../../../../core/config/theme/app_spacing.dart';
+import '../../../../core/widgets/automation_id.dart';
 import '../../../../core/widgets/fixhub_app_bar.dart';
 import '../../../../core/widgets/fixhub_card.dart';
 import '../../../../core/widgets/fixhub_shimmer.dart';
@@ -44,29 +45,35 @@ class SavedAddressesScreen extends ConsumerWidget {
           style: const TextStyle(color: AppColors.textSecondary),
         ),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel', style: TextStyle(color: AppColors.textSecondary)),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.error,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+          AutomationId(
+            id: 'customer_saved_addr_delete_cancel_btn',
+            child: TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel', style: TextStyle(color: AppColors.textSecondary)),
             ),
-            onPressed: () async {
-              Navigator.pop(ctx);
-              try {
-                await ref.read(addressesProvider.notifier).deleteAddress(address.id);
-                if (context.mounted) {
-                  FixHubSnackbar.success(context, 'Address removed successfully');
+          ),
+          AutomationId(
+            id: 'customer_saved_addr_delete_confirm_btn',
+            child: ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.error,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              ),
+              onPressed: () async {
+                Navigator.pop(ctx);
+                try {
+                  await ref.read(addressesProvider.notifier).deleteAddress(address.id);
+                  if (context.mounted) {
+                    FixHubSnackbar.success(context, 'Address removed successfully');
+                  }
+                } catch (e) {
+                  if (context.mounted) {
+                    FixHubSnackbar.error(context, 'Failed to delete address');
+                  }
                 }
-              } catch (e) {
-                if (context.mounted) {
-                  FixHubSnackbar.error(context, 'Failed to delete address');
-                }
-              }
-            },
-            child: const Text('Delete', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+              },
+              child: const Text('Delete', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+            ),
           ),
         ],
       ),
@@ -209,17 +216,23 @@ class SavedAddressesScreen extends ConsumerWidget {
                     Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        IconButton(
-                          tooltip: 'Edit Address',
-                          icon: const Icon(Icons.edit_outlined, color: AppColors.textSecondary, size: 20),
-                          onPressed: () {
-                            context.push('/add-address', extra: address);
-                          },
+                        AutomationId(
+                          id: 'customer_saved_addr_edit_btn_$index',
+                          child: IconButton(
+                            tooltip: 'Edit Address',
+                            icon: const Icon(Icons.edit_outlined, color: AppColors.textSecondary, size: 20),
+                            onPressed: () {
+                              context.push('/add-address', extra: address);
+                            },
+                          ),
                         ),
-                        IconButton(
-                          tooltip: 'Delete Address',
-                          icon: const Icon(Icons.delete_outline, color: AppColors.error, size: 20),
-                          onPressed: () => _confirmDelete(context, ref, address),
+                        AutomationId(
+                          id: 'customer_saved_addr_delete_btn_$index',
+                          child: IconButton(
+                            tooltip: 'Delete Address',
+                            icon: const Icon(Icons.delete_outline, color: AppColors.error, size: 20),
+                            onPressed: () => _confirmDelete(context, ref, address),
+                          ),
                         ),
                       ],
                     ),

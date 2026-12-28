@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/config/theme/app_colors.dart';
 import '../../../../core/config/theme/app_spacing.dart';
 import '../../../../core/router/route_names.dart';
+import '../../../../core/widgets/automation_id.dart';
 import '../../../../core/widgets/fixhub_button.dart';
 import '../../../../core/widgets/fixhub_snackbar.dart';
 import '../providers/location_provider.dart';
@@ -98,6 +99,7 @@ class _LocationAccessScreenState extends ConsumerState<LocationAccessScreen>
               const Spacer(),
               
               FixHubButton(
+                automationId: 'customer_location_access_enable_btn',
                 label: 'Enable Location',
                 isLoading: locationState.status == LocationStatus.checking,
                 onPressed: () {
@@ -107,16 +109,19 @@ class _LocationAccessScreenState extends ConsumerState<LocationAccessScreen>
               
               const SizedBox(height: AppSpacing.md),
               
-              TextButton(
-                onPressed: () {
-                  context.push(RouteNames.setLocation);
-                },
-                child: Text(
-                  'Enter manually',
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        color: AppColors.textPrimary,
-                        fontWeight: FontWeight.w600,
-                      ),
+              AutomationId(
+                id: 'customer_location_access_manual_btn',
+                child: TextButton(
+                  onPressed: () {
+                    context.push(RouteNames.setLocation);
+                  },
+                  child: Text(
+                    'Enter manually',
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                          color: AppColors.textPrimary,
+                          fontWeight: FontWeight.w600,
+                        ),
+                  ),
                 ),
               ),
               

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'automation_id.dart';
 import '../config/theme/app_colors.dart';
 import '../config/theme/app_radius.dart';
 import '../config/theme/app_spacing.dart';
@@ -19,6 +20,7 @@ class FpSwipeSlider extends StatefulWidget {
   final String label;
   final bool isEnabled;
   final double height;
+  final String? automationId;
 
   const FpSwipeSlider({
     super.key,
@@ -26,6 +28,7 @@ class FpSwipeSlider extends StatefulWidget {
     this.label = 'Slide to Complete Job',
     this.isEnabled = true,
     this.height = AppSpacing.buttonHeight,
+    this.automationId,
   });
 
   @override
@@ -83,7 +86,7 @@ class _FpSwipeSliderState extends State<FpSwipeSlider>
 
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(
+    final slider = LayoutBuilder(
       builder: (context, constraints) {
         final totalWidth = constraints.maxWidth;
         final thumbSize = widget.height - 8;
@@ -241,5 +244,9 @@ class _FpSwipeSliderState extends State<FpSwipeSlider>
         );
       },
     );
+    if (widget.automationId != null) {
+      return AutomationId(id: widget.automationId!, child: slider);
+    }
+    return slider;
   }
 }

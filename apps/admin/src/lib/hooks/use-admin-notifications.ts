@@ -16,8 +16,7 @@ export interface AdminNotification {
   createdAt: string;
 }
 
-const WS_URL =
-  process.env.NEXT_PUBLIC_WS_URL || 'https://fixhub-backend-fra0.onrender.com/admin-notifications';
+const WS_URL = process.env.NEXT_PUBLIC_WS_URL || 'https://api.helptab.in/admin-notifications';
 
 export function useAdminNotifications() {
   const queryClient = useQueryClient();

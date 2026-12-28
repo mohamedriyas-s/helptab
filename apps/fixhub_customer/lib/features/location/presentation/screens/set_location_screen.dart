@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/config/theme/app_colors.dart';
 import '../../../../core/config/theme/app_spacing.dart';
 import '../../../../core/router/route_names.dart';
+import '../../../../core/widgets/automation_id.dart';
 import '../../../../core/widgets/fixhub_button.dart';
 import '../../../../core/widgets/fixhub_snackbar.dart';
 import '../providers/location_provider.dart';
@@ -114,9 +115,12 @@ class _SetLocationScreenState extends ConsumerState<SetLocationScreen> {
           backgroundColor: AppColors.background,
           elevation: 0,
           title: const Text('Enter Pincode'),
-          leading: IconButton(
-            icon: const Icon(Icons.arrow_back, color: AppColors.textPrimary),
-            onPressed: _handleBack,
+          leading: AutomationId(
+            id: 'customer_set_location_back_btn',
+            child: IconButton(
+              icon: const Icon(Icons.arrow_back, color: AppColors.textPrimary),
+              onPressed: _handleBack,
+            ),
           ),
         ),
       body: SafeArea(
@@ -144,16 +148,19 @@ class _SetLocationScreenState extends ConsumerState<SetLocationScreen> {
                     const Icon(Icons.location_on_outlined, color: AppColors.textSecondary),
                     const SizedBox(width: AppSpacing.sm),
                     Expanded(
-                      child: TextField(
-                        controller: _pincodeController,
-                        keyboardType: TextInputType.number,
-                        maxLength: 6,
-                        decoration: const InputDecoration(
-                          hintText: 'Enter 6-digit Pincode',
-                          border: InputBorder.none,
-                          counterText: '',
+                      child: AutomationId(
+                        id: 'customer_set_location_pincode_input',
+                        child: TextField(
+                          controller: _pincodeController,
+                          keyboardType: TextInputType.number,
+                          maxLength: 6,
+                          decoration: const InputDecoration(
+                            hintText: 'Enter 6-digit Pincode',
+                            border: InputBorder.none,
+                            counterText: '',
+                          ),
+                          onSubmitted: (_) => _validatePincode(),
                         ),
-                        onSubmitted: (_) => _validatePincode(),
                       ),
                     ),
                   ],
@@ -210,6 +217,7 @@ class _SetLocationScreenState extends ConsumerState<SetLocationScreen> {
               ],
               const SizedBox(height: AppSpacing.xl),
               FixHubButton(
+                automationId: 'customer_set_location_continue_btn',
                 label: 'Choose your location',
                 isLoading: locationState.status == LocationStatus.checking,
                 onPressed: _validatePincode,

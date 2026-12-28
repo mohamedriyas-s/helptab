@@ -267,15 +267,19 @@ class _Step1BasicInfoState extends ConsumerState<_Step1BasicInfo> {
 
           _FieldLabel(label: 'Full Name *'),
           const SizedBox(height: AppSpacing.sm),
-          TextFormField(
-            controller: _nameCtrl,
-            textCapitalization: TextCapitalization.words,
-            onChanged: (v) => ref.read(setupWizardProvider.notifier).setName(v.trim()),
-            validator: (v) => (v == null || v.trim().isEmpty) ? 'Please enter your full name' : null,
-            decoration: InputDecoration(
-              hintText: 'e.g. Ramesh Kumar',
-              prefixIcon: const Icon(Icons.person_outline_rounded),
-              errorText: hasNameError ? 'Please enter your full name' : null,
+          Semantics(
+            identifier: 'partner_setup_name_input',
+            child: TextFormField(
+              key: const ValueKey('partner_setup_name_input'),
+              controller: _nameCtrl,
+              textCapitalization: TextCapitalization.words,
+              onChanged: (v) => ref.read(setupWizardProvider.notifier).setName(v.trim()),
+              validator: (v) => (v == null || v.trim().isEmpty) ? 'Please enter your full name' : null,
+              decoration: InputDecoration(
+                hintText: 'e.g. Ramesh Kumar',
+                prefixIcon: const Icon(Icons.person_outline_rounded),
+                errorText: hasNameError ? 'Please enter your full name' : null,
+              ),
             ),
           ),
 
@@ -283,14 +287,18 @@ class _Step1BasicInfoState extends ConsumerState<_Step1BasicInfo> {
 
           _FieldLabel(label: 'Contact Phone Number *'),
           const SizedBox(height: AppSpacing.sm),
-          TextFormField(
-            controller: _phoneCtrl,
-            keyboardType: TextInputType.phone,
-            onChanged: (v) =>
-                ref.read(setupWizardProvider.notifier).setPhone(v.trim()),
-            decoration: const InputDecoration(
-              hintText: 'e.g. +91 98765 43210',
-              prefixIcon: Icon(Icons.phone_outlined),
+          Semantics(
+            identifier: 'partner_setup_phone_input',
+            child: TextFormField(
+              key: const ValueKey('partner_setup_phone_input'),
+              controller: _phoneCtrl,
+              keyboardType: TextInputType.phone,
+              onChanged: (v) =>
+                  ref.read(setupWizardProvider.notifier).setPhone(v.trim()),
+              decoration: const InputDecoration(
+                hintText: 'e.g. +91 98765 43210',
+                prefixIcon: Icon(Icons.phone_outlined),
+              ),
             ),
           ),
 
@@ -298,14 +306,18 @@ class _Step1BasicInfoState extends ConsumerState<_Step1BasicInfo> {
 
           _FieldLabel(label: 'Email Address (optional)'),
           const SizedBox(height: AppSpacing.sm),
-          TextFormField(
-            controller: _emailCtrl,
-            keyboardType: TextInputType.emailAddress,
-            onChanged: (v) =>
-                ref.read(setupWizardProvider.notifier).setEmail(v.trim()),
-            decoration: const InputDecoration(
-              hintText: 'e.g. ramesh@example.com',
-              prefixIcon: Icon(Icons.email_outlined),
+          Semantics(
+            identifier: 'partner_setup_email_input',
+            child: TextFormField(
+              key: const ValueKey('partner_setup_email_input'),
+              controller: _emailCtrl,
+              keyboardType: TextInputType.emailAddress,
+              onChanged: (v) =>
+                  ref.read(setupWizardProvider.notifier).setEmail(v.trim()),
+              decoration: const InputDecoration(
+                hintText: 'e.g. ramesh@example.com',
+                prefixIcon: Icon(Icons.email_outlined),
+              ),
             ),
           ),
 
@@ -740,9 +752,13 @@ class _Step3ServiceAreasState extends ConsumerState<_Step3ServiceAreas> {
                               style: const TextStyle(fontWeight: FontWeight.w600),
                             ),
                           ),
-                          IconButton(
-                            icon: const Icon(Icons.remove_circle_outline, color: AppColors.error),
-                            onPressed: () => ref.read(setupWizardProvider.notifier).removeCustomArea(area['pincode']!),
+                          Semantics(
+                            identifier: 'partner_setup_remove_area_btn_$i',
+                            child: IconButton(
+                              key: ValueKey('partner_setup_remove_area_btn_$i'),
+                              icon: const Icon(Icons.remove_circle_outline, color: AppColors.error),
+                              onPressed: () => ref.read(setupWizardProvider.notifier).removeCustomArea(area['pincode']!),
+                            ),
                           )
                         ],
                       ),
@@ -763,41 +779,53 @@ class _Step3ServiceAreasState extends ConsumerState<_Step3ServiceAreas> {
                 children: [
                   Expanded(
                     flex: 2,
-                    child: TextField(
-                      controller: _nameController,
-                      onChanged: (v) => ref
-                          .read(setupWizardProvider.notifier)
-                          .setPendingArea(name: v),
-                      decoration: const InputDecoration(
-                        hintText: 'City Name',
-                        isDense: true,
-                        border: OutlineInputBorder(),
+                    child: Semantics(
+                      identifier: 'partner_setup_area_name_input',
+                      child: TextField(
+                        key: const ValueKey('partner_setup_area_name_input'),
+                        controller: _nameController,
+                        onChanged: (v) => ref
+                            .read(setupWizardProvider.notifier)
+                            .setPendingArea(name: v),
+                        decoration: const InputDecoration(
+                          hintText: 'City Name',
+                          isDense: true,
+                          border: OutlineInputBorder(),
+                        ),
                       ),
                     ),
                   ),
                   const SizedBox(width: AppSpacing.sm),
                   Expanded(
                     flex: 1,
-                    child: TextField(
-                      controller: _pincodeController,
-                      keyboardType: TextInputType.number,
-                      maxLength: 6,
-                      onChanged: (v) => ref
-                          .read(setupWizardProvider.notifier)
-                          .setPendingArea(pincode: v),
-                      decoration: const InputDecoration(
-                        hintText: 'Pincode',
-                        counterText: '',
-                        isDense: true,
-                        border: OutlineInputBorder(),
+                    child: Semantics(
+                      identifier: 'partner_setup_area_pincode_input',
+                      child: TextField(
+                        key: const ValueKey('partner_setup_area_pincode_input'),
+                        controller: _pincodeController,
+                        keyboardType: TextInputType.number,
+                        maxLength: 6,
+                        onChanged: (v) => ref
+                            .read(setupWizardProvider.notifier)
+                            .setPendingArea(pincode: v),
+                        decoration: const InputDecoration(
+                          hintText: 'Pincode',
+                          counterText: '',
+                          isDense: true,
+                          border: OutlineInputBorder(),
+                        ),
                       ),
                     ),
                   ),
                   const SizedBox(width: AppSpacing.sm),
-                  IconButton(
-                    style: IconButton.styleFrom(backgroundColor: AppColors.primaryContainer),
-                    icon: const Icon(Icons.add, color: AppColors.primary),
-                    onPressed: _addArea,
+                  Semantics(
+                    identifier: 'partner_setup_add_area_btn',
+                    child: IconButton(
+                      key: const ValueKey('partner_setup_add_area_btn'),
+                      style: IconButton.styleFrom(backgroundColor: AppColors.primaryContainer),
+                      icon: const Icon(Icons.add, color: AppColors.primary),
+                      onPressed: _addArea,
+                    ),
                   ),
                 ],
               ),
@@ -959,10 +987,14 @@ class _Step4KycDocuments extends ConsumerWidget {
                     ],
                   ),
                 ),
-                IconButton(
-                  icon: const Icon(Icons.close_rounded, color: AppColors.textSecondary),
-                  onPressed: () =>
-                      ref.read(setupWizardProvider.notifier).clearKycDocument(),
+                Semantics(
+                  identifier: 'partner_setup_clear_kyc_btn',
+                  child: IconButton(
+                    key: const ValueKey('partner_setup_clear_kyc_btn'),
+                    icon: const Icon(Icons.close_rounded, color: AppColors.textSecondary),
+                    onPressed: () =>
+                        ref.read(setupWizardProvider.notifier).clearKycDocument(),
+                  ),
                 ),
               ],
             ),
@@ -1026,6 +1058,7 @@ class _WizardFooter extends ConsumerWidget {
               if (state.step > 0) ...[
                 Expanded(
                   child: FpButton(
+                    automationId: 'partner_setup_back_btn',
                     label: 'Back',
                     variant: FpButtonVariant.secondary,
                     onPressed: () =>
@@ -1037,6 +1070,7 @@ class _WizardFooter extends ConsumerWidget {
               Expanded(
                 flex: 2,
                 child: FpButton(
+                  automationId: isLastStep ? 'partner_setup_complete_btn' : 'partner_setup_continue_btn',
                   label: isLastStep ? 'Complete Setup' : 'Continue',
                   isLoading: state.isSubmitting,
                   trailing: isLastStep

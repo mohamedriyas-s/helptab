@@ -306,12 +306,14 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
 
               // ── CTA ──────────────────────────────────
               FixHubButton(
+                automationId: 'customer_payment_pay_btn',
                 label: _errorMessage != null ? 'Retry Payment' : 'Pay Now',
                 isLoading: _isProcessing,
                 onPressed: _startPayment,
               ),
               const SizedBox(height: AppSpacing.md),
               FixHubButton.secondary(
+                automationId: 'customer_payment_cancel_btn',
                 label: 'Cancel',
                 onPressed: _isProcessing
                     ? null

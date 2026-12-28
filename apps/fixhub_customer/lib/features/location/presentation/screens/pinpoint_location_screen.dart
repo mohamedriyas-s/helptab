@@ -9,6 +9,7 @@ import 'package:latlong2/latlong.dart';
 import '../../../../core/config/theme/app_colors.dart';
 import '../../../../core/config/theme/app_spacing.dart';
 import '../../../../core/error/error_message.dart';
+import '../../../../core/widgets/automation_id.dart';
 import '../../../../core/widgets/fixhub_button.dart';
 import '../../../booking/data/models/address_model.dart';
 import '../../../booking/presentation/providers/booking_provider.dart';
@@ -613,12 +614,15 @@ class _PinpointLocationScreenState
                             ),
                           ],
                         ),
-                        child: IconButton(
-                          icon: const Icon(
-                            Icons.arrow_back,
-                            color: AppColors.textPrimary,
+                        child: AutomationId(
+                          id: 'customer_pinpoint_back_btn',
+                          child: IconButton(
+                            icon: const Icon(
+                              Icons.arrow_back,
+                              color: AppColors.textPrimary,
+                            ),
+                            onPressed: () => Navigator.pop(context),
                           ),
-                          onPressed: () => Navigator.pop(context),
                         ),
                       ),
                       const SizedBox(width: AppSpacing.xs),
@@ -635,8 +639,10 @@ class _PinpointLocationScreenState
                               ),
                             ],
                           ),
-                          child: TextField(
-                            controller: _searchController,
+                          child: AutomationId(
+                            id: 'customer_pinpoint_search_input',
+                            child: TextField(
+                              controller: _searchController,
                             textInputAction: TextInputAction.search,
                             decoration: InputDecoration(
                               hintText: 'Search street, area, or pincode...',
@@ -661,15 +667,18 @@ class _PinpointLocationScreenState
                                       ),
                                     )
                                   : (_searchController.text.isNotEmpty
-                                      ? IconButton(
-                                          icon: const Icon(
-                                            Icons.close,
-                                            size: 18,
+                                      ? AutomationId(
+                                          id: 'customer_pinpoint_search_clear_btn',
+                                          child: IconButton(
+                                            icon: const Icon(
+                                              Icons.close,
+                                              size: 18,
+                                            ),
+                                            onPressed: () {
+                                              _searchController.clear();
+                                              setState(() => _searchResults = []);
+                                            },
                                           ),
-                                          onPressed: () {
-                                            _searchController.clear();
-                                            setState(() => _searchResults = []);
-                                          },
                                         )
                                       : null),
                               border: InputBorder.none,
@@ -679,6 +688,7 @@ class _PinpointLocationScreenState
                               ),
                             ),
                             onSubmitted: _performSearch,
+                          ),
                           ),
                         ),
                       ),
@@ -742,15 +752,18 @@ class _PinpointLocationScreenState
           Positioned(
             right: AppSpacing.screenPadding,
             bottom: 185,
-            child: FloatingActionButton.small(
-              backgroundColor: AppColors.elevatedSurface,
-              foregroundColor: AppColors.textPrimary,
-              elevation: 3,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
+            child: AutomationId(
+              id: 'customer_pinpoint_gps_btn',
+              child: FloatingActionButton.small(
+                backgroundColor: AppColors.elevatedSurface,
+                foregroundColor: AppColors.textPrimary,
+                elevation: 3,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                onPressed: _moveToCurrentGps,
+                child: const Icon(Icons.my_location_rounded),
               ),
-              onPressed: _moveToCurrentGps,
-              child: const Icon(Icons.my_location_rounded),
             ),
           ),
 
@@ -826,6 +839,7 @@ class _PinpointLocationScreenState
                   ),
                   const SizedBox(height: AppSpacing.md),
                   FixHubButton(
+                    automationId: 'customer_pinpoint_confirm_btn',
                     label: 'Confirm Doorstep Location',
                     isLoading: _isSaving,
                     onPressed: _confirmLocation,

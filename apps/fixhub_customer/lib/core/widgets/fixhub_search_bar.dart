@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'automation_id.dart';
 import '../config/theme/app_colors.dart';
 import '../config/theme/app_radius.dart';
 import '../config/theme/app_spacing.dart';
@@ -13,6 +14,7 @@ class FixHubSearchBar extends StatelessWidget {
     this.onChanged,
     this.readOnly = true,
     this.autofocus = false,
+    this.automationId,
   });
 
   final String hint;
@@ -21,10 +23,11 @@ class FixHubSearchBar extends StatelessWidget {
   final ValueChanged<String>? onChanged;
   final bool readOnly;
   final bool autofocus;
+  final String? automationId;
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
+    final bar = GestureDetector(
       onTap: readOnly ? onTap : null,
       child: Container(
         height: AppSpacing.buttonHeight,
@@ -72,5 +75,9 @@ class FixHubSearchBar extends StatelessWidget {
         ),
       ),
     );
+    if (automationId != null) {
+      return AutomationId(id: automationId!, child: bar);
+    }
+    return bar;
   }
 }

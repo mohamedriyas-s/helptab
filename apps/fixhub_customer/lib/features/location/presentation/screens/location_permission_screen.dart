@@ -51,6 +51,7 @@ class LocationPermissionScreen extends ConsumerWidget {
               ),
               const Spacer(),
               FixHubButton(
+                automationId: 'customer_location_perm_allow_btn',
                 label: 'Allow Location Access',
                 onPressed: () async {
                   final granted = await ref
@@ -63,6 +64,7 @@ class LocationPermissionScreen extends ConsumerWidget {
               ),
               const SizedBox(height: AppSpacing.sm),
               FixHubButton.ghost(
+                automationId: 'customer_location_perm_manual_btn',
                 label: 'Enter Location Manually',
                 onPressed: () {
                   context.pop();

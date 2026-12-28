@@ -270,6 +270,7 @@ class _FinalQuotationOtpCardState extends ConsumerState<FinalQuotationOtpCard> {
           // Pay Button or Locked State
           if (!_isPaid && _extraAmount > 0) ...[
             FixHubButton(
+              automationId: 'customer_final_quote_pay_btn',
               label: 'Pay ₹${_extraAmount.toStringAsFixed(0)} Online',
               isLoading: _isProcessing,
               onPressed: _isProcessing ? null : _startPayment,

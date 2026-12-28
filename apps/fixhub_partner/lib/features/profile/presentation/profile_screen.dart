@@ -113,6 +113,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 ),
                 const SizedBox(height: AppSpacing.lg),
                 FpButton(
+                  automationId: 'partner_profile_error_logout_btn',
                   label: 'Logout',
                   variant: FpButtonVariant.secondary,
                   onPressed: () async {
@@ -354,14 +355,22 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                 'Are you sure you want to logout?',
                               ),
                               actions: [
-                                TextButton(
-                                  onPressed: () => Navigator.pop(c, false),
-                                  child: const Text('Cancel'),
+                                Semantics(
+                                  identifier: 'partner_logout_cancel_btn',
+                                  child: TextButton(
+                                    key: const ValueKey('partner_logout_cancel_btn'),
+                                    onPressed: () => Navigator.pop(c, false),
+                                    child: const Text('Cancel'),
+                                  ),
                                 ),
-                                TextButton(
-                                  onPressed: () => Navigator.pop(c, true),
-                                  style: TextButton.styleFrom(foregroundColor: AppColors.error),
-                                  child: const Text('Logout'),
+                                Semantics(
+                                  identifier: 'partner_logout_confirm_btn',
+                                  child: TextButton(
+                                    key: const ValueKey('partner_logout_confirm_btn'),
+                                    onPressed: () => Navigator.pop(c, true),
+                                    style: TextButton.styleFrom(foregroundColor: AppColors.error),
+                                    child: const Text('Logout'),
+                                  ),
                                 ),
                               ],
                             ),

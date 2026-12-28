@@ -48,13 +48,17 @@ class _BookingsListScreenState extends ConsumerState<BookingsListScreen>
       appBar: AppBar(
         backgroundColor: AppColors.background,
         leading: widget.showBackButton
-            ? IconButton(
-                onPressed: () => context.pop(),
-                icon: const Icon(
-                  Icons.arrow_back_rounded,
-                  color: AppColors.textPrimary,
+            ? Semantics(
+                identifier: 'customer_bookings_back_btn',
+                child: IconButton(
+                  key: const ValueKey('customer_bookings_back_btn'),
+                  onPressed: () => context.pop(),
+                  icon: const Icon(
+                    Icons.arrow_back_rounded,
+                    color: AppColors.textPrimary,
+                  ),
+                  tooltip: 'Back',
                 ),
-                tooltip: 'Back',
               )
             : null,
         title: Text(

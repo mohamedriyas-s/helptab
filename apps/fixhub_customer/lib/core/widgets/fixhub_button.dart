@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'automation_id.dart';
 import '../config/theme/app_colors.dart';
 import '../config/theme/app_radius.dart';
 import '../config/theme/app_spacing.dart';
@@ -19,6 +20,7 @@ class FixHubButton extends StatelessWidget {
     this.isLoading = false,
     this.icon,
     this.fullWidth = true,
+    this.automationId,
   })  : _variant = _ButtonVariant.primary;
 
   const FixHubButton.secondary({
@@ -28,6 +30,7 @@ class FixHubButton extends StatelessWidget {
     this.isLoading = false,
     this.icon,
     this.fullWidth = true,
+    this.automationId,
   }) : _variant = _ButtonVariant.secondary;
 
   const FixHubButton.ghost({
@@ -37,6 +40,7 @@ class FixHubButton extends StatelessWidget {
     this.isLoading = false,
     this.icon,
     this.fullWidth = true,
+    this.automationId,
   }) : _variant = _ButtonVariant.ghost;
 
   final String label;
@@ -44,41 +48,44 @@ class FixHubButton extends StatelessWidget {
   final bool isLoading;
   final IconData? icon;
   final bool fullWidth;
+  final String? automationId;
   final _ButtonVariant _variant;
 
   @override
   Widget build(BuildContext context) {
     final isDisabled = onPressed == null || isLoading;
 
-    switch (_variant) {
-      case _ButtonVariant.primary:
-        return SizedBox(
+    final Widget button = switch (_variant) {
+      _ButtonVariant.primary => SizedBox(
           width: fullWidth ? double.infinity : null,
           height: AppSpacing.buttonHeight,
           child: ElevatedButton(
             onPressed: isDisabled ? null : onPressed,
             child: _buildChild(AppColors.buttonPrimaryText),
           ),
-        );
-      case _ButtonVariant.secondary:
-        return SizedBox(
+        ),
+      _ButtonVariant.secondary => SizedBox(
           width: fullWidth ? double.infinity : null,
           height: AppSpacing.buttonHeight,
           child: OutlinedButton(
             onPressed: isDisabled ? null : onPressed,
             child: _buildChild(AppColors.textPrimary),
           ),
-        );
-      case _ButtonVariant.ghost:
-        return SizedBox(
+        ),
+      _ButtonVariant.ghost => SizedBox(
           width: fullWidth ? double.infinity : null,
           height: AppSpacing.buttonHeight,
           child: TextButton(
             onPressed: isDisabled ? null : onPressed,
             child: _buildChild(AppColors.textPrimary),
           ),
-        );
+        ),
+    };
+
+    if (automationId != null) {
+      return AutomationId(id: automationId!, child: button);
     }
+    return button;
   }
 
   Widget _buildChild(Color color) {
@@ -117,6 +124,7 @@ class FixHubIconButton extends StatelessWidget {
     this.size = 48,
     this.backgroundColor,
     this.iconColor,
+    this.automationId,
   });
 
   final IconData icon;
@@ -124,10 +132,11 @@ class FixHubIconButton extends StatelessWidget {
   final double size;
   final Color? backgroundColor;
   final Color? iconColor;
+  final String? automationId;
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
+    final button = SizedBox(
       width: size,
       height: size,
       child: Material(
@@ -148,6 +157,10 @@ class FixHubIconButton extends StatelessWidget {
         ),
       ),
     );
+    if (automationId != null) {
+      return AutomationId(id: automationId!, child: button);
+    }
+    return button;
   }
 }
 

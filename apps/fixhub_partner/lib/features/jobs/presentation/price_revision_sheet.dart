@@ -284,8 +284,11 @@ class _AdditionalChargeSheetState
                             ),
                       ),
                       const SizedBox(height: AppSpacing.xs),
-                      TextFormField(
-                        controller: _amountController,
+                      Semantics(
+                        identifier: 'partner_revision_amount_input',
+                        child: TextFormField(
+                          key: const ValueKey('partner_revision_amount_input'),
+                          controller: _amountController,
                         autovalidateMode: AutovalidateMode.onUserInteraction,
                         keyboardType:
                             const TextInputType.numberWithOptions(decimal: true),
@@ -314,6 +317,7 @@ class _AdditionalChargeSheetState
                           hintText: 'e.g. 50',
                           helperText: 'Max 15K cap',
                         ),
+                      ),
                       ),
 
                       const SizedBox(height: AppSpacing.sm),
@@ -350,8 +354,11 @@ class _AdditionalChargeSheetState
                             ),
                       ),
                       const SizedBox(height: AppSpacing.xs),
-                      TextFormField(
-                        controller: _descriptionController,
+                      Semantics(
+                        identifier: 'partner_revision_desc_input',
+                        child: TextFormField(
+                          key: const ValueKey('partner_revision_desc_input'),
+                          controller: _descriptionController,
                         maxLength: 100,
                         onChanged: (_) => setState(() {}),
                         validator: (value) {
@@ -365,6 +372,7 @@ class _AdditionalChargeSheetState
                           hintText: 'e.g. Dual-run capacitor & copper connector',
                         ),
                       ),
+                      ),
 
                       const SizedBox(height: AppSpacing.sm),
 
@@ -377,8 +385,11 @@ class _AdditionalChargeSheetState
                             ),
                       ),
                       const SizedBox(height: AppSpacing.xs),
-                      TextFormField(
-                        controller: _reasonController,
+                      Semantics(
+                        identifier: 'partner_revision_reason_input',
+                        child: TextFormField(
+                          key: const ValueKey('partner_revision_reason_input'),
+                          controller: _reasonController,
                         maxLines: 3,
                         maxLength: 300,
                         onChanged: (_) => setState(() {}),
@@ -396,6 +407,7 @@ class _AdditionalChargeSheetState
                               'e.g. Inspection revealed capacitor burned out from recent power fluctuation.',
                           alignLabelWithHint: true,
                         ),
+                      ),
                       ),
 
                       // Error message if any
@@ -436,6 +448,7 @@ class _AdditionalChargeSheetState
                         children: [
                           Expanded(
                             child: FpButton(
+                              automationId: 'partner_revision_cancel_btn',
                               label: 'Cancel',
                               variant: FpButtonVariant.secondary,
                               onPressed: () => Navigator.pop(context),
@@ -445,6 +458,7 @@ class _AdditionalChargeSheetState
                           Expanded(
                             flex: 2,
                             child: FpButton(
+                              automationId: 'partner_revision_submit_btn',
                               label: 'Send for Approval',
                               isLoading: _isSubmitting,
                               onPressed: _canSubmit ? _submit : null,

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'automation_id.dart';
 import '../config/theme/app_colors.dart';
 import '../config/theme/app_radius.dart';
 import '../config/theme/app_spacing.dart';
@@ -16,6 +17,7 @@ class FpButton extends StatelessWidget {
   final Widget? leading;
   final Widget? trailing;
   final bool fullWidth;
+  final String? automationId;
 
   const FpButton({
     super.key,
@@ -27,6 +29,7 @@ class FpButton extends StatelessWidget {
     this.leading,
     this.trailing,
     this.fullWidth = true,
+    this.automationId,
   });
 
   @override
@@ -49,12 +52,17 @@ class FpButton extends StatelessWidget {
       FpButtonSize.small => AppSpacing.md,
     };
 
-    return switch (variant) {
+    final button = switch (variant) {
       FpButtonVariant.primary => _buildElevated(height, fontSize, hPadding),
       FpButtonVariant.secondary => _buildOutlined(height, fontSize, hPadding),
       FpButtonVariant.ghost => _buildGhost(height, fontSize, hPadding),
       FpButtonVariant.danger => _buildDanger(height, fontSize, hPadding),
     };
+
+    if (automationId != null) {
+      return AutomationId(id: automationId!, child: button);
+    }
+    return button;
   }
 
   Widget _buildElevated(double height, double fontSize, double hPadding) {

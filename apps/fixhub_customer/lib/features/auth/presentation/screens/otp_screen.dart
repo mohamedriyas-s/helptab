@@ -6,6 +6,7 @@ import 'package:pinput/pinput.dart';
 import '../../../../core/config/theme/app_colors.dart';
 import '../../../../core/config/theme/app_spacing.dart';
 import '../../../../core/router/route_names.dart';
+import '../../../../core/widgets/automation_id.dart';
 import '../../../../core/widgets/fixhub_button.dart';
 import '../../../../core/widgets/fixhub_snackbar.dart';
 import '../providers/auth_provider.dart';
@@ -255,18 +256,21 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
 
               // OTP Input
               Center(
-                child: Pinput(
-                  controller: _otpController,
-                  focusNode: _focusNode,
-                  length: 6,
-                  autofocus: true,
-                  defaultPinTheme: defaultPinTheme,
-                  focusedPinTheme: focusedPinTheme,
-                  errorPinTheme: errorPinTheme,
-                  onCompleted: _verifyOtp,
-                  hapticFeedbackType: HapticFeedbackType.lightImpact,
-                  closeKeyboardWhenCompleted: false,
-                  keyboardType: TextInputType.number,
+                child: AutomationId(
+                  id: 'customer_otp_input',
+                  child: Pinput(
+                    controller: _otpController,
+                    focusNode: _focusNode,
+                    length: 6,
+                    autofocus: true,
+                    defaultPinTheme: defaultPinTheme,
+                    focusedPinTheme: focusedPinTheme,
+                    errorPinTheme: errorPinTheme,
+                    onCompleted: _verifyOtp,
+                    hapticFeedbackType: HapticFeedbackType.lightImpact,
+                    closeKeyboardWhenCompleted: false,
+                    keyboardType: TextInputType.number,
+                  ),
                 ),
               ),
 
@@ -275,16 +279,19 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
               // Resend section
               Center(
                 child: _canResend
-                    ? GestureDetector(
-                        onTap: _resendOtp,
-                        child: Text(
-                          'Resend Code',
-                          style:
-                              Theme.of(context).textTheme.titleMedium?.copyWith(
-                                    color: AppColors.textPrimary,
-                                    fontWeight: FontWeight.w600,
-                                    decoration: TextDecoration.underline,
-                                  ),
+                    ? AutomationId(
+                        id: 'customer_otp_resend_btn',
+                        child: GestureDetector(
+                          onTap: _resendOtp,
+                          child: Text(
+                            'Resend Code',
+                            style:
+                                Theme.of(context).textTheme.titleMedium?.copyWith(
+                                      color: AppColors.textPrimary,
+                                      fontWeight: FontWeight.w600,
+                                      decoration: TextDecoration.underline,
+                                    ),
+                          ),
                         ),
                       )
                     : Text(
@@ -300,6 +307,7 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
 
               // Verify button
               FixHubButton(
+                automationId: 'customer_otp_verify_btn',
                 label: 'Verify',
                 onPressed: _otpController.text.length == 6 && !_isVerifying
                     ? () => _verifyOtp(_otpController.text)

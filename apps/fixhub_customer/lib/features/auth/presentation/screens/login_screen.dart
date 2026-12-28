@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/config/theme/app_colors.dart';
 import '../../../../core/config/theme/app_spacing.dart';
 import '../../../../core/router/route_names.dart';
+import '../../../../core/widgets/automation_id.dart';
 import '../../../../core/widgets/fixhub_button.dart';
 import '../../../../core/widgets/fixhub_snackbar.dart';
 import '../providers/auth_provider.dart';
@@ -100,6 +101,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               ),
               const SizedBox(height: AppSpacing.xl),
               FixHubButton(
+                automationId: 'customer_login_legal_close_btn',
                 label: 'Close',
                 onPressed: () => Navigator.of(ctx).pop(),
               ),
@@ -209,14 +211,17 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
                     const SizedBox(height: AppSpacing.xl),
 
-                    TextField(
-                      controller: _emailController,
-                      onChanged: _onEmailChanged,
-                      keyboardType: TextInputType.emailAddress,
-                      autofillHints: const [AutofillHints.email],
-                      decoration: const InputDecoration(
-                        labelText: 'Email address',
-                        hintText: 'you@example.com',
+                    AutomationId(
+                      id: 'customer_login_email_input',
+                      child: TextField(
+                        controller: _emailController,
+                        onChanged: _onEmailChanged,
+                        keyboardType: TextInputType.emailAddress,
+                        autofillHints: const [AutofillHints.email],
+                        decoration: const InputDecoration(
+                          labelText: 'Email address',
+                          hintText: 'you@example.com',
+                        ),
                       ),
                     ),
 
@@ -224,6 +229,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     const SizedBox(height: AppSpacing.xl),
 
                     FixHubButton(
+                      automationId: 'customer_login_continue_btn',
                       label: 'Continue',
                       onPressed: _isValid ? _sendOtp : null,
                       isLoading: authState.status == AuthStatus.loading,

@@ -4,8 +4,7 @@ import { clearAdminSessionMarker } from '@/lib/auth/session';
 
 import { endpoints } from './endpoints';
 
-export const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_URL || 'https://fixhub-backend-fra0.onrender.com/api/v1';
+export const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'https://api.helptab.in/api/v1';
 const isNgrokApi = API_BASE_URL.includes('.ngrok-free.');
 
 export const apiClient = axios.create({

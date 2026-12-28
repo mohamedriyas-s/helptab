@@ -3,6 +3,7 @@
 /// Import this file to access all shared components.
 library;
 
+export 'automation_id.dart';
 export 'fixhub_app_bar.dart';
 export 'fixhub_bottom_sheet.dart';
 export 'fixhub_button.dart';

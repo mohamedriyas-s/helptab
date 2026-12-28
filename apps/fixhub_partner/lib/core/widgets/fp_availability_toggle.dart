@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'automation_id.dart';
 import '../config/theme/app_colors.dart';
 import '../config/theme/app_radius.dart';
 import '../config/theme/app_spacing.dart';
@@ -9,12 +10,14 @@ class FpAvailabilityToggle extends StatelessWidget {
   final bool isAvailable;
   final bool isLoading;
   final ValueChanged<bool>? onChanged;
+  final String? automationId;
 
   const FpAvailabilityToggle({
     super.key,
     required this.isAvailable,
     this.isLoading = false,
     this.onChanged,
+    this.automationId,
   });
 
   @override
@@ -24,7 +27,7 @@ class FpAvailabilityToggle extends StatelessWidget {
         ? AppColors.successLight
         : AppColors.surfaceVariant;
 
-    return GestureDetector(
+    final toggle = GestureDetector(
       onTap: isLoading ? null : () => onChanged?.call(!isAvailable),
       behavior: HitTestBehavior.opaque,
       child: Container(
@@ -115,5 +118,9 @@ class FpAvailabilityToggle extends StatelessWidget {
         ),
       ),
     );
+    if (automationId != null) {
+      return AutomationId(id: automationId!, child: toggle);
+    }
+    return toggle;
   }
 }

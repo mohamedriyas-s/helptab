@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 
 import '../../../../core/config/theme/app_colors.dart';
 import '../../../../core/config/theme/app_spacing.dart';
+import '../../../../core/widgets/automation_id.dart';
 import '../../../../core/widgets/fixhub_app_bar.dart';
 import '../../../../core/widgets/fixhub_error_state.dart';
 import '../../../../core/widgets/fixhub_shimmer.dart';
@@ -42,14 +43,20 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
         title: const Text('Delete all notifications?'),
         content: const Text('This will permanently remove all your notifications.'),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Cancel'),
+          AutomationId(
+            id: 'customer_notif_delete_cancel_btn',
+            child: TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('Cancel'),
+            ),
           ),
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            style: TextButton.styleFrom(foregroundColor: AppColors.error),
-            child: const Text('Delete all'),
+          AutomationId(
+            id: 'customer_notif_delete_confirm_btn',
+            child: TextButton(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              style: TextButton.styleFrom(foregroundColor: AppColors.error),
+              child: const Text('Delete all'),
+            ),
           ),
         ],
       ),
@@ -79,30 +86,36 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   if (hasUnread)
-                    TextButton(
-                      onPressed: isUpdating ? null : _markAllAsRead,
-                      child: isUpdating
-                          ? const SizedBox(
-                              width: 16,
-                              height: 16,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : Text(
-                              'Mark all as read',
-                              style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                                    color: AppColors.buttonPrimary,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                            ),
+                    AutomationId(
+                      id: 'customer_notif_mark_all_read_btn',
+                      child: TextButton(
+                        onPressed: isUpdating ? null : _markAllAsRead,
+                        child: isUpdating
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : Text(
+                                'Mark all as read',
+                                style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                                      color: AppColors.buttonPrimary,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                              ),
+                      ),
                     ),
-                  TextButton(
-                    onPressed: isUpdating ? null : _confirmDeleteAll,
-                    child: Text(
-                      'Delete all',
-                      style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                            color: AppColors.error,
-                            fontWeight: FontWeight.w600,
-                          ),
+                  AutomationId(
+                    id: 'customer_notif_delete_all_btn',
+                    child: TextButton(
+                      onPressed: isUpdating ? null : _confirmDeleteAll,
+                      child: Text(
+                        'Delete all',
+                        style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                              color: AppColors.error,
+                              fontWeight: FontWeight.w600,
+                            ),
+                      ),
                     ),
                   ),
                 ],

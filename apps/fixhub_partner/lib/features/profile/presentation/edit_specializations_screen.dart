@@ -274,6 +274,7 @@ class _EditSpecializationsScreenState
                     ),
                   ),
                 FpButton(
+                  automationId: 'partner_edit_specs_save_btn',
                   label: 'Save Changes',
                   isLoading: _isSaving,
                   onPressed: _save,

@@ -303,6 +303,7 @@ class _AddAddressScreenState extends ConsumerState<AddAddressScreen> {
             if (_selectedLabelType == 'Other') ...[
               const SizedBox(height: AppSpacing.sm),
               FixHubTextField(
+                automationId: 'customer_add_address_label_input',
                 controller: _labelController,
                 label: 'Custom Label Name',
                 hint: 'e.g., Mom\'s House, Warehouse',
@@ -314,6 +315,7 @@ class _AddAddressScreenState extends ConsumerState<AddAddressScreen> {
             const SizedBox(height: AppSpacing.md),
 
             FixHubTextField(
+              automationId: 'customer_add_address_line1_input',
               controller: _addressLine1Controller,
               label: 'Flat / House No. / Building',
               hint: 'e.g. 101, Signature Towers',
@@ -321,6 +323,7 @@ class _AddAddressScreenState extends ConsumerState<AddAddressScreen> {
             ),
             const SizedBox(height: AppSpacing.md),
             FixHubTextField(
+              automationId: 'customer_add_address_line2_input',
               controller: _addressLine2Controller,
               label: 'Street / Area / Locality',
               hint: 'e.g. MG Road, Indiranagar',
@@ -328,6 +331,7 @@ class _AddAddressScreenState extends ConsumerState<AddAddressScreen> {
             ),
             const SizedBox(height: AppSpacing.md),
             FixHubTextField(
+              automationId: 'customer_add_address_landmark_input',
               controller: _landmarkController,
               label: 'Landmark (Optional)',
               hint: 'e.g. Near Apollo Pharmacy, Opposite Park',
@@ -337,6 +341,7 @@ class _AddAddressScreenState extends ConsumerState<AddAddressScreen> {
               children: [
                 Expanded(
                   child: FixHubTextField(
+                    automationId: 'customer_add_address_city_input',
                     controller: _cityController,
                     label: 'City',
                     hint: 'e.g. Bangalore',
@@ -346,6 +351,7 @@ class _AddAddressScreenState extends ConsumerState<AddAddressScreen> {
                 const SizedBox(width: AppSpacing.md),
                 Expanded(
                   child: FixHubTextField(
+                    automationId: 'customer_add_address_state_input',
                     controller: _stateController,
                     label: 'State',
                     hint: 'e.g. Karnataka',
@@ -356,6 +362,7 @@ class _AddAddressScreenState extends ConsumerState<AddAddressScreen> {
             ),
             const SizedBox(height: AppSpacing.md),
             FixHubTextField(
+              automationId: 'customer_add_address_pincode_input',
               controller: _pincodeController,
               label: 'Pincode',
               hint: 'e.g. 560001',
@@ -378,6 +385,7 @@ class _AddAddressScreenState extends ConsumerState<AddAddressScreen> {
         child: Padding(
           padding: const EdgeInsets.all(AppSpacing.screenPadding),
           child: FixHubButton(
+            automationId: 'customer_add_address_save_btn',
             label: _isValidating
                 ? 'Validating Area...'
                 : (_isEditing ? 'Update Address' : 'Save Address'),

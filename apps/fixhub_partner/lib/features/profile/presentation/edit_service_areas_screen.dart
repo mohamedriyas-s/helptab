@@ -272,36 +272,48 @@ class _EditServiceAreasScreenState
                   children: [
                     Expanded(
                       flex: 2,
-                      child: TextField(
-                        controller: _nameController,
-                        decoration: const InputDecoration(
-                          hintText: 'City Name',
-                          isDense: true,
-                          border: OutlineInputBorder(),
+                      child: Semantics(
+                        identifier: 'partner_edit_areas_name_input',
+                        child: TextField(
+                          key: const ValueKey('partner_edit_areas_name_input'),
+                          controller: _nameController,
+                          decoration: const InputDecoration(
+                            hintText: 'City Name',
+                            isDense: true,
+                            border: OutlineInputBorder(),
+                          ),
                         ),
                       ),
                     ),
                     const SizedBox(width: AppSpacing.sm),
                     Expanded(
                       flex: 1,
-                      child: TextField(
-                        controller: _pincodeController,
-                        keyboardType: TextInputType.number,
-                        maxLength: 6,
-                        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                        decoration: const InputDecoration(
-                          hintText: 'Pincode',
-                          counterText: '',
-                          isDense: true,
-                          border: OutlineInputBorder(),
+                      child: Semantics(
+                        identifier: 'partner_edit_areas_pincode_input',
+                        child: TextField(
+                          key: const ValueKey('partner_edit_areas_pincode_input'),
+                          controller: _pincodeController,
+                          keyboardType: TextInputType.number,
+                          maxLength: 6,
+                          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                          decoration: const InputDecoration(
+                            hintText: 'Pincode',
+                            counterText: '',
+                            isDense: true,
+                            border: OutlineInputBorder(),
+                          ),
                         ),
                       ),
                     ),
                     const SizedBox(width: AppSpacing.sm),
-                    IconButton(
-                      style: IconButton.styleFrom(backgroundColor: AppColors.primaryContainer),
-                      icon: const Icon(Icons.add, color: AppColors.primary),
-                      onPressed: _addArea,
+                    Semantics(
+                      identifier: 'partner_edit_areas_add_btn',
+                      child: IconButton(
+                        key: const ValueKey('partner_edit_areas_add_btn'),
+                        style: IconButton.styleFrom(backgroundColor: AppColors.primaryContainer),
+                        icon: const Icon(Icons.add, color: AppColors.primary),
+                        onPressed: _addArea,
+                      ),
                     ),
                   ],
                 ),
@@ -339,6 +351,7 @@ class _EditServiceAreasScreenState
                     ),
                   ),
                 FpButton(
+                  automationId: 'partner_edit_areas_save_btn',
                   label: 'Save Changes',
                   isLoading: _isSaving,
                   onPressed: _save,

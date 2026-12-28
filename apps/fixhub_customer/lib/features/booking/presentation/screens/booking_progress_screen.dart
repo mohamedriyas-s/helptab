@@ -112,8 +112,11 @@ class BookingProgressScreen extends ConsumerWidget {
                 if (isCompleted && booking.review == null)
                   SizedBox(
                     width: double.infinity,
-                    child: ElevatedButton(
-                      style: ElevatedButton.styleFrom(
+                    child: Semantics(
+                      identifier: 'customer_progress_rate_btn',
+                      child: ElevatedButton(
+                        key: const ValueKey('customer_progress_rate_btn'),
+                        style: ElevatedButton.styleFrom(
                         backgroundColor: AppColors.buttonPrimary,
                         foregroundColor: AppColors.buttonPrimaryText,
                         padding: const EdgeInsets.symmetric(vertical: 16),

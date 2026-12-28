@@ -7,9 +7,9 @@ class AppConfig {
   static const String appName = 'HelpTab';
   static const String appVersion = '1.0.0';
 
-  /// API base URL — falls back to Render backend.
+  /// API base URL — falls back to production backend.
   static String get apiBaseUrl =>
-      dotenv.env['API_BASE_URL'] ?? 'https://fixhub-backend-fra0.onrender.com/api/v1';
+      dotenv.env['API_BASE_URL'] ?? 'https://api.helptab.in/api/v1';
 
   static String get googleMapsApiKey =>
       dotenv.env['GOOGLE_MAPS_API_KEY'] ?? '';

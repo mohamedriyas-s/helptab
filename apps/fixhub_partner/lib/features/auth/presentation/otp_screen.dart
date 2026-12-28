@@ -199,11 +199,15 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
               const SizedBox(height: AppSpacing.lg),
 
               // Back button
-              IconButton(
-                onPressed: () => context.pop(),
-                icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20),
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(),
+              Semantics(
+                identifier: 'partner_otp_back_btn',
+                child: IconButton(
+                  key: const ValueKey('partner_otp_back_btn'),
+                  onPressed: () => context.pop(),
+                  icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20),
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(),
+                ),
               ),
               const SizedBox(height: AppSpacing.xl),
 
@@ -275,18 +279,22 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
 
               // OTP Pinput
               Center(
-                child: Pinput(
-                  controller: _otpController,
-                  focusNode: _focusNode,
-                  length: 6,
-                  defaultPinTheme: defaultPinTheme,
-                  focusedPinTheme: focusedPinTheme,
-                  errorPinTheme: errorPinTheme,
-                  hapticFeedbackType: HapticFeedbackType.lightImpact,
-                  onCompleted: (_) => _verify(),
-                  keyboardType: TextInputType.number,
-                  autofocus: true,
-                  closeKeyboardWhenCompleted: false,
+                child: Semantics(
+                  identifier: 'partner_otp_input',
+                  child: Pinput(
+                    key: const ValueKey('partner_otp_input'),
+                    controller: _otpController,
+                    focusNode: _focusNode,
+                    length: 6,
+                    defaultPinTheme: defaultPinTheme,
+                    focusedPinTheme: focusedPinTheme,
+                    errorPinTheme: errorPinTheme,
+                    hapticFeedbackType: HapticFeedbackType.lightImpact,
+                    onCompleted: (_) => _verify(),
+                    keyboardType: TextInputType.number,
+                    autofocus: true,
+                    closeKeyboardWhenCompleted: false,
+                  ),
                 ),
               ),
 
@@ -330,6 +338,7 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
               ListenableBuilder(
                 listenable: _otpController,
                 builder: (context, _) => FpButton(
+                  automationId: 'partner_otp_verify_btn',
                   label: 'Verify OTP',
                   isLoading: _isVerifying,
                   onPressed: _otpController.text.length == 6 ? _verify : null,
@@ -356,17 +365,21 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
                           ],
                         ),
                       )
-                    : TextButton(
-                        onPressed: _isResending ? null : _resend,
-                        child: _isResending
-                            ? const SizedBox(
-                                width: 16,
-                                height: 16,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                ),
-                              )
-                            : const Text('Resend OTP'),
+                    : Semantics(
+                        identifier: 'partner_otp_resend_btn',
+                        child: TextButton(
+                          key: const ValueKey('partner_otp_resend_btn'),
+                          onPressed: _isResending ? null : _resend,
+                          child: _isResending
+                              ? const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Text('Resend OTP'),
+                        ),
                       ),
               ),
             ],

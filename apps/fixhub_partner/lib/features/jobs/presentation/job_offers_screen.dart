@@ -37,9 +37,13 @@ class _JobOffersScreenState extends ConsumerState<JobOffersScreen> {
           ),
         ),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh_rounded, color: AppColors.textPrimary),
-            onPressed: () => ref.read(offersProvider.notifier).refresh(),
+          Semantics(
+            identifier: 'partner_offers_refresh_btn',
+            child: IconButton(
+              key: const ValueKey('partner_offers_refresh_btn'),
+              icon: const Icon(Icons.refresh_rounded, color: AppColors.textPrimary),
+              onPressed: () => ref.read(offersProvider.notifier).refresh(),
+            ),
           ),
         ],
       ),
@@ -77,9 +81,13 @@ class _JobOffersScreenState extends ConsumerState<JobOffersScreen> {
               const SizedBox(height: AppSpacing.sm),
               const Text('Failed to load offers'),
               const SizedBox(height: AppSpacing.sm),
-              TextButton(
-                onPressed: () => ref.read(offersProvider.notifier).refresh(),
-                child: const Text('Retry'),
+              Semantics(
+                identifier: 'partner_offers_retry_btn',
+                child: TextButton(
+                  key: const ValueKey('partner_offers_retry_btn'),
+                  onPressed: () => ref.read(offersProvider.notifier).refresh(),
+                  child: const Text('Retry'),
+                ),
               ),
             ],
           ),
@@ -247,23 +255,38 @@ class _OfferCardState extends ConsumerState<_OfferCard> {
               if (reason == 'Other') ...[
                 const SizedBox(height: AppSpacing.sm),
                 TextFormField(
-                  controller: customCtrl,
-                  decoration: const InputDecoration(hintText: 'Please specify...'),
-                  autofocus: true,
-                ),
-              ],
+                  Semantics(
+                    identifier: 'partner_offer_decline_reason_input',
+                    child: TextField(
+                      key: const ValueKey('partner_offer_decline_reason_input'),
+                      controller: customCtrl,
+                      decoration: const InputDecoration(hintText: 'Please specify...'),
+                      autofocus: true,
+                    ),
+                  ),
+                ],
             ],
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-            TextButton(
-              onPressed: () {
-                final finalReason = reason == 'Other' ? customCtrl.text.trim() : reason;
-                Navigator.pop(ctx, finalReason.isEmpty ? 'Other' : finalReason);
-              },
-              child: const Text('Decline', style: TextStyle(color: AppColors.error)),
+            Semantics(
+              identifier: 'partner_offer_decline_cancel_btn',
+              child: TextButton(
+                key: const ValueKey('partner_offer_decline_cancel_btn'),
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Cancel'),
+              ),
             ),
-          ],
+            Semantics(
+              identifier: 'partner_offer_decline_confirm_btn',
+              child: TextButton(
+                key: const ValueKey('partner_offer_decline_confirm_btn'),
+                onPressed: () {
+                  final finalReason = reason == 'Other' ? customCtrl.text.trim() : reason;
+                  Navigator.pop(ctx, finalReason.isEmpty ? 'Other' : finalReason);
+                },
+                child: const Text('Decline', style: TextStyle(color: AppColors.error)),
+              ),
+            ),
         ),
       ),
     );
@@ -376,33 +399,41 @@ class _OfferCardState extends ConsumerState<_OfferCard> {
               : Row(
                   children: [
                     Expanded(
-                      child: OutlinedButton(
-                        onPressed: _remaining == Duration.zero ? null : _reject,
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: AppColors.error,
-                          side: const BorderSide(color: AppColors.error),
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(AppRadius.sm),
+                      child: Semantics(
+                        identifier: 'partner_offer_decline_btn',
+                        child: OutlinedButton(
+                          key: const ValueKey('partner_offer_decline_btn'),
+                          onPressed: _remaining == Duration.zero ? null : _reject,
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: AppColors.error,
+                            side: const BorderSide(color: AppColors.error),
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(AppRadius.sm),
+                            ),
                           ),
+                          child: const Text('Decline'),
                         ),
-                        child: const Text('Decline'),
                       ),
                     ),
                     const SizedBox(width: AppSpacing.sm),
                     Expanded(
                       flex: 2,
-                      child: ElevatedButton(
-                        onPressed: _remaining == Duration.zero ? null : _accept,
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.primary,
-                          foregroundColor: AppColors.textOnPrimary,
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(AppRadius.md),
+                      child: Semantics(
+                        identifier: 'partner_offer_accept_btn',
+                        child: ElevatedButton(
+                          key: const ValueKey('partner_offer_accept_btn'),
+                          onPressed: _remaining == Duration.zero ? null : _accept,
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppColors.primary,
+                            foregroundColor: AppColors.textOnPrimary,
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(AppRadius.md),
+                            ),
                           ),
+                          child: const Text('Accept Job', style: TextStyle(fontWeight: FontWeight.w600)),
                         ),
-                        child: const Text('Accept Job', style: TextStyle(fontWeight: FontWeight.w600)),
                       ),
                     ),
                   ],

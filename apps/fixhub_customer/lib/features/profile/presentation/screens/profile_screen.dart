@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/config/theme/app_colors.dart';
 import '../../../../core/config/theme/app_spacing.dart';
+import '../../../../core/widgets/automation_id.dart';
 import '../../../../core/widgets/fixhub_button.dart';
 import '../../../../core/widgets/fixhub_dialog.dart';
 import '../../../../core/widgets/fixhub_network_image.dart';
@@ -68,20 +69,23 @@ class ProfileScreen extends ConsumerWidget {
                                   fontWeight: FontWeight.bold,
                                 ),
                       ),
-                      IconButton(
-                        onPressed: () => context.push(RouteNames.editProfile),
-                        icon: Container(
-                          padding: const EdgeInsets.all(8),
-                          decoration: BoxDecoration(
-                            color: AppColors.surface,
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                                color: AppColors.border, width: 0.5),
-                          ),
-                          child: const Icon(
-                            Icons.edit_outlined,
-                            size: 18,
-                            color: AppColors.textPrimary,
+                      AutomationId(
+                        id: 'customer_profile_edit_btn',
+                        child: IconButton(
+                          onPressed: () => context.push(RouteNames.editProfile),
+                          icon: Container(
+                            padding: const EdgeInsets.all(8),
+                            decoration: BoxDecoration(
+                              color: AppColors.surface,
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                  color: AppColors.border, width: 0.5),
+                            ),
+                            child: const Icon(
+                              Icons.edit_outlined,
+                              size: 18,
+                              color: AppColors.textPrimary,
+                            ),
                           ),
                         ),
                       ),
@@ -246,6 +250,7 @@ class ProfileScreen extends ConsumerWidget {
             padding: const EdgeInsets.symmetric(
                 horizontal: AppSpacing.screenPadding),
             child: FixHubButton.secondary(
+              automationId: 'customer_profile_logout_btn',
               label: 'Log Out',
               icon: Icons.logout_rounded,
               onPressed: () async {

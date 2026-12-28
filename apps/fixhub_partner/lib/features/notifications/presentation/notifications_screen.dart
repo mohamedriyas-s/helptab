@@ -27,14 +27,22 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
         title: const Text('Delete all notifications?'),
         content: const Text('This will permanently remove all your notifications.'),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Cancel'),
+          Semantics(
+            identifier: 'partner_notif_delete_cancel_btn',
+            child: TextButton(
+              key: const ValueKey('partner_notif_delete_cancel_btn'),
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('Cancel'),
+            ),
           ),
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            style: TextButton.styleFrom(foregroundColor: AppColors.error),
-            child: const Text('Delete all'),
+          Semantics(
+            identifier: 'partner_notif_delete_confirm_btn',
+            child: TextButton(
+              key: const ValueKey('partner_notif_delete_confirm_btn'),
+              onPressed: () => Navigator.of(ctx).pop(true),
+              style: TextButton.styleFrom(foregroundColor: AppColors.error),
+              child: const Text('Delete all'),
+            ),
           ),
         ],
       ),
@@ -67,16 +75,24 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
         ),
         actions: [
           if (hasUnread)
-            TextButton(
-              onPressed: () =>
-                  ref.read(notificationsProvider.notifier).markAllAsRead(),
-              child: const Text('Mark all read'),
+            Semantics(
+              identifier: 'partner_notif_mark_all_read_btn',
+              child: TextButton(
+                key: const ValueKey('partner_notif_mark_all_read_btn'),
+                onPressed: () =>
+                    ref.read(notificationsProvider.notifier).markAllAsRead(),
+                child: const Text('Mark all read'),
+              ),
             ),
           if (notifications.isNotEmpty)
-            TextButton(
-              onPressed: _confirmDeleteAll,
-              style: TextButton.styleFrom(foregroundColor: AppColors.error),
-              child: const Text('Delete all'),
+            Semantics(
+              identifier: 'partner_notif_delete_all_btn',
+              child: TextButton(
+                key: const ValueKey('partner_notif_delete_all_btn'),
+                onPressed: _confirmDeleteAll,
+                style: TextButton.styleFrom(foregroundColor: AppColors.error),
+                child: const Text('Delete all'),
+              ),
             ),
         ],
       ),

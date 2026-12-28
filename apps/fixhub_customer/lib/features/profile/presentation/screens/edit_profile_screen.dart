@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../../../core/config/theme/app_colors.dart';
 import '../../../../core/config/theme/app_spacing.dart';
+import '../../../../core/widgets/automation_id.dart';
 import '../../../../core/widgets/fixhub_app_bar.dart';
 import '../../../../core/widgets/fixhub_button.dart';
 import '../../../../core/widgets/fixhub_network_image.dart';
@@ -282,12 +283,15 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
             // ── Full Name ─────────────────────────────────────────────
             _FieldLabel(text: 'Full Name'),
             const SizedBox(height: AppSpacing.xs),
-            TextFormField(
-              controller: _nameController,
-              textInputAction: TextInputAction.next,
-              decoration: _inputDecoration(hint: 'Enter your full name'),
-              validator: (v) =>
-                  (v == null || v.trim().isEmpty) ? 'Please enter your name' : null,
+            AutomationId(
+              id: 'customer_edit_profile_name_input',
+              child: TextFormField(
+                controller: _nameController,
+                textInputAction: TextInputAction.next,
+                decoration: _inputDecoration(hint: 'Enter your full name'),
+                validator: (v) =>
+                    (v == null || v.trim().isEmpty) ? 'Please enter your name' : null,
+              ),
             ),
 
             const SizedBox(height: AppSpacing.md),
@@ -295,36 +299,43 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
             // ── Email ─────────────────────────────────────────────────
             _FieldLabel(text: 'Email Address'),
             const SizedBox(height: AppSpacing.xs),
-            TextFormField(
-              controller: _emailController,
-              keyboardType: TextInputType.emailAddress,
-              textInputAction: TextInputAction.done,
-              decoration: _inputDecoration(hint: 'Enter your email (optional)'),
+            AutomationId(
+              id: 'customer_edit_profile_email_input',
+              child: TextFormField(
+                controller: _emailController,
+                keyboardType: TextInputType.emailAddress,
+                textInputAction: TextInputAction.done,
+                decoration: _inputDecoration(hint: 'Enter your email (optional)'),
+              ),
             ),
 
             const SizedBox(height: AppSpacing.md),
 
             _FieldLabel(text: 'Booking Contact Number'),
             const SizedBox(height: AppSpacing.xs),
-            TextFormField(
-              controller: _phoneController,
-              keyboardType: TextInputType.phone,
-              decoration: _inputDecoration(hint: '+91 98765 43210'),
-              validator: (v) {
-                final raw = (v ?? '').trim();
-                if (raw.isEmpty) return null;
-                final digits = raw.replaceAll(RegExp(r'[\s\-]'), '');
-                if (!RegExp(r'^(\+91|91|0)?[6-9]\d{9}$').hasMatch(digits)) {
-                  return 'Enter a valid 10-digit Indian phone number';
-                }
-                return null;
-              },
+            AutomationId(
+              id: 'customer_edit_profile_phone_input',
+              child: TextFormField(
+                controller: _phoneController,
+                keyboardType: TextInputType.phone,
+                decoration: _inputDecoration(hint: '+91 98765 43210'),
+                validator: (v) {
+                  final raw = (v ?? '').trim();
+                  if (raw.isEmpty) return null;
+                  final digits = raw.replaceAll(RegExp(r'[\s\-]'), '');
+                  if (!RegExp(r'^(\+91|91|0)?[6-9]\d{9}$').hasMatch(digits)) {
+                    return 'Enter a valid 10-digit Indian phone number';
+                  }
+                  return null;
+                },
+              ),
             ),
 
             const SizedBox(height: AppSpacing.xxl),
 
             // ── Save Button ───────────────────────────────────────────
             FixHubButton(
+              automationId: 'customer_edit_profile_save_btn',
               label: _isSaving ? 'Saving…' : 'Save Changes',
               onPressed: (_isSaving || _isUploading) ? null : _saveProfile,
             ),

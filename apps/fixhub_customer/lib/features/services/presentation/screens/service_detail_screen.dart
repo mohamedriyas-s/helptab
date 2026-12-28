@@ -5,6 +5,7 @@ import '../../../../core/config/theme/app_colors.dart';
 import '../../../../core/config/theme/app_images.dart';
 import '../../../../core/config/theme/app_radius.dart';
 import '../../../../core/config/theme/app_spacing.dart';
+import '../../../../core/widgets/automation_id.dart';
 import '../../../../core/widgets/fixhub_button.dart';
 import '../../../../core/router/route_names.dart';
 import '../../../home/data/models/sub_service_model.dart';
@@ -38,9 +39,12 @@ class _ServiceDetailScreenState extends ConsumerState<ServiceDetailScreen> {
         backgroundColor: AppColors.background,
         appBar: AppBar(
           backgroundColor: AppColors.background,
-          leading: IconButton(
-            icon: const Icon(Icons.arrow_back_rounded),
-            onPressed: () => context.pop(),
+          leading: AutomationId(
+            id: 'customer_service_detail_back_btn',
+            child: IconButton(
+              icon: const Icon(Icons.arrow_back_rounded),
+              onPressed: () => context.pop(),
+            ),
           ),
         ),
         body: const Center(
@@ -54,9 +58,12 @@ class _ServiceDetailScreenState extends ConsumerState<ServiceDetailScreen> {
         backgroundColor: AppColors.background,
         appBar: AppBar(
           backgroundColor: AppColors.background,
-          leading: IconButton(
-            icon: const Icon(Icons.arrow_back_rounded),
-            onPressed: () => context.pop(),
+          leading: AutomationId(
+            id: 'customer_service_detail_back_btn',
+            child: IconButton(
+              icon: const Icon(Icons.arrow_back_rounded),
+              onPressed: () => context.pop(),
+            ),
           ),
         ),
         body: Center(
@@ -87,10 +94,13 @@ class _ServiceDetailScreenState extends ConsumerState<ServiceDetailScreen> {
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: AppSpacing.xl),
-              OutlinedButton(
-                onPressed: () =>
-                    ref.invalidate(serviceDetailProvider(widget.serviceId)),
-                child: const Text('Retry'),
+              AutomationId(
+                id: 'customer_service_detail_retry_btn',
+                child: OutlinedButton(
+                  onPressed: () =>
+                      ref.invalidate(serviceDetailProvider(widget.serviceId)),
+                  child: const Text('Retry'),
+                ),
               ),
             ],
           ),
@@ -410,6 +420,7 @@ class _ServiceDetailScreenState extends ConsumerState<ServiceDetailScreen> {
             ),
           ),
           child: FixHubButton(
+            automationId: 'customer_service_detail_book_now_btn',
             label: 'Book Now — ${service.formattedPrice}',
             onPressed: () {
               ref.read(bookingFlowProvider.notifier).setService(service);

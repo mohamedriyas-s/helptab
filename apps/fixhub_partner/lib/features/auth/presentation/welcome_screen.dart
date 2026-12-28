@@ -150,6 +150,7 @@ class _WelcomeScreenState extends State<WelcomeScreen>
                         const Spacer(),
 
                         FpButton(
+                          automationId: 'partner_welcome_get_started_btn',
                           label: 'Get Started',
                           onPressed: () => context.go('/login'),
                         ),

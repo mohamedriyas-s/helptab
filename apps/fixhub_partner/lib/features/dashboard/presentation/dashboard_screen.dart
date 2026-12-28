@@ -244,6 +244,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
                   delegate: SliverChildListDelegate([
                     // ── Availability Toggle ───────────────────────
                     FpAvailabilityToggle(
+                      automationId: 'partner_dashboard_availability_toggle',
                       isAvailable: profile?.isAvailable ?? false,
                       isLoading: _isTogglingAvailability ||
                           (profileAsync.isLoading && !profileAsync.hasError),
@@ -326,9 +327,13 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
                           style: Theme.of(context).textTheme.titleMedium
                               ?.copyWith(fontWeight: FontWeight.w700),
                         ),
-                        TextButton(
-                          onPressed: () => context.go('/jobs'),
-                          child: const Text('View All'),
+                        Semantics(
+                          identifier: 'partner_dashboard_view_all_jobs_btn',
+                          child: TextButton(
+                            key: const ValueKey('partner_dashboard_view_all_jobs_btn'),
+                            onPressed: () => context.go('/jobs'),
+                            child: const Text('View All'),
+                          ),
                         ),
                       ],
                     ),
@@ -665,10 +670,14 @@ class _NoActiveJobCard extends StatelessWidget {
           ),
           if (onRefresh != null) ...[
             const SizedBox(height: AppSpacing.sm),
-            TextButton.icon(
-              onPressed: onRefresh,
-              icon: const Icon(Icons.refresh_rounded, size: 16),
-              label: const Text('Refresh'),
+            Semantics(
+              identifier: 'partner_dashboard_refresh_btn',
+              child: TextButton.icon(
+                key: const ValueKey('partner_dashboard_refresh_btn'),
+                onPressed: onRefresh,
+                icon: const Icon(Icons.refresh_rounded, size: 16),
+                label: const Text('Refresh'),
+              ),
             ),
           ],
           const SizedBox(height: AppSpacing.base),

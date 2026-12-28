@@ -258,17 +258,21 @@ class _EnRouteScreenState extends ConsumerState<EnRouteScreen> {
                                     ),
                               ),
                               if (job.customer.phone.trim().isNotEmpty)
-                                IconButton(
-                                  onPressed: () =>
-                                      _callCustomer(job.customer.phone),
-                                  icon: const Icon(
-                                    Icons.call_rounded,
-                                    size: 20,
-                                    color: AppColors.primary,
-                                  ),
-                                  style: IconButton.styleFrom(
-                                    backgroundColor: AppColors.primaryContainer,
-                                    padding: const EdgeInsets.all(8),
+                                Semantics(
+                                  identifier: 'partner_enroute_call_btn',
+                                  child: IconButton(
+                                    key: const ValueKey('partner_enroute_call_btn'),
+                                    onPressed: () =>
+                                        _callCustomer(job.customer.phone),
+                                    icon: const Icon(
+                                      Icons.call_rounded,
+                                      size: 20,
+                                      color: AppColors.primary,
+                                    ),
+                                    style: IconButton.styleFrom(
+                                      backgroundColor: AppColors.primaryContainer,
+                                      padding: const EdgeInsets.all(8),
+                                    ),
                                   ),
                                 ),
                             ],
@@ -338,6 +342,7 @@ class _EnRouteScreenState extends ConsumerState<EnRouteScreen> {
                           const SizedBox(height: AppSpacing.lg),
                           // Navigate button — opens Google Maps
                           FpButton(
+                            automationId: 'partner_enroute_maps_btn',
                             label: '🗺  Open in Google Maps',
                             variant: FpButtonVariant.secondary,
                             onPressed: () => _navigateToCustomer(job.address),
@@ -365,6 +370,7 @@ class _EnRouteScreenState extends ConsumerState<EnRouteScreen> {
                 border: Border(top: BorderSide(color: AppColors.border)),
               ),
               child: FpButton(
+                automationId: 'partner_enroute_arrived_btn',
                 label: '📍 I Have Arrived',
                 isLoading: _isMarkingArrived,
                 onPressed: _markArrived,

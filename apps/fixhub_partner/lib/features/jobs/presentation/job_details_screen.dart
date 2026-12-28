@@ -237,14 +237,22 @@ class _JobDetailsBodyState extends ConsumerState<_JobDetailsBody> {
             'Mark this job as completed? This cannot be undone.',
           ),
           actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(c, false),
-              child: const Text('Cancel'),
+            Semantics(
+              identifier: 'partner_job_complete_cancel_btn',
+              child: TextButton(
+                key: const ValueKey('partner_job_complete_cancel_btn'),
+                onPressed: () => Navigator.pop(c, false),
+                child: const Text('Cancel'),
+              ),
             ),
-            ElevatedButton(
-              onPressed: () => Navigator.pop(c, true),
-              style: ElevatedButton.styleFrom(backgroundColor: AppColors.success),
-              child: const Text('Complete'),
+            Semantics(
+              identifier: 'partner_job_complete_confirm_btn',
+              child: ElevatedButton(
+                key: const ValueKey('partner_job_complete_confirm_btn'),
+                onPressed: () => Navigator.pop(c, true),
+                style: ElevatedButton.styleFrom(backgroundColor: AppColors.success),
+                child: const Text('Complete'),
+              ),
             ),
           ],
         ),
@@ -825,6 +833,7 @@ class _JobDetailsBodyState extends ConsumerState<_JobDetailsBody> {
                 // Additional charge button (only once per job when IN_PROGRESS)
                 if (isInProgress && !job.hasRaisedExtraCharge) ...[
                   FpButton(
+                    automationId: 'partner_job_request_extra_charge_btn',
                     label: '💰 Request Additional Charge',
                     variant: FpButtonVariant.secondary,
                     onPressed: () => showAdditionalChargeSheet(context, job),
@@ -838,6 +847,7 @@ class _JobDetailsBodyState extends ConsumerState<_JobDetailsBody> {
                     if (isInProgress)
                       Expanded(
                         child: FpSwipeSlider(
+                          automationId: 'partner_job_complete_slider',
                           label: 'Slide to Complete Job',
                           isEnabled: !_isUpdating,
                           onComplete: () {
@@ -854,6 +864,7 @@ class _JobDetailsBodyState extends ConsumerState<_JobDetailsBody> {
                     else if (hasAction)
                       Expanded(
                         child: FpButton(
+                          automationId: 'partner_job_next_status_btn',
                           label: _nextStatusLabel,
                           isLoading: _isUpdating,
                           onPressed: _updateStatus,
@@ -862,6 +873,7 @@ class _JobDetailsBodyState extends ConsumerState<_JobDetailsBody> {
                     else if (isPendingRevision)
                       Expanded(
                         child: FpButton(
+                          automationId: 'partner_job_next_status_disabled_btn',
                           label: _nextStatusLabel,
                           onPressed: null, // Disabled — waiting for customer
                         ),

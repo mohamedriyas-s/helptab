@@ -407,12 +407,14 @@ class _AdditionalChargeConfirmationCardState
 
           // ── Action Buttons ──────────────────────────────────────
           FixHubButton(
+            automationId: 'customer_extra_charge_accept_btn',
             label: 'Accept Additional Charges',
             isLoading: _isApproving,
             onPressed: isBusy ? null : _handleApprove,
           ),
           const SizedBox(height: AppSpacing.sm),
           FixHubButton.secondary(
+            automationId: 'customer_extra_charge_reject_btn',
             label: 'Reject Additional Charges',
             isLoading: _isRejecting,
             onPressed: isBusy ? null : _handleReject,
