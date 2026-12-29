@@ -14,6 +14,9 @@ export type BookingStatus =
   | 'EN_ROUTE'
   | 'ARRIVED'
   | 'IN_PROGRESS'
+  | 'PRICE_REVISION_PENDING'
+  | 'AWAITING_COMPLETION_VERIFICATION'
+  | 'PENDING_COLLECTION'
   | 'COMPLETED'
   | 'CANCELLED'
   | 'FAILED';
@@ -233,6 +236,8 @@ export interface Booking {
   timeline?: BookingTimeline[];
   media?: BookingMedia[];
   payment?: Payment | null;
+  /** The extra charge, paid online or in cash */
+  additionalPayment?: Payment | null;
   review?: Review | null;
 }
 
@@ -250,6 +255,7 @@ export interface PaymentTransaction {
 
 export interface Payment {
   id: string;
+  type?: 'BOOKING' | 'ADDITIONAL';
   bookingId: string;
   razorpayOrderId?: string | null;
   razorpayPaymentId?: string | null;
@@ -296,7 +302,6 @@ export interface PricingRule {
   categoryId?: string | null;
   label: string;
   baseFee: number | string;
-  taxPercent: number | string;
   cancellationFeePercent: number | string;
   cancellationWindowMins: number;
   isActive: boolean;

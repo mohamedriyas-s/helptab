@@ -55,6 +55,16 @@ export default function PaymentsPage() {
       size: 120,
     },
     {
+      id: 'type',
+      header: 'For',
+      cell: ({ row }) => (
+        <span className="text-sm text-[#374151]">
+          {row.original.type === 'ADDITIONAL' ? 'Additional charge' : 'Booking'}
+        </span>
+      ),
+      size: 130,
+    },
+    {
       id: 'method',
       header: 'Method',
       cell: ({ row }) => (

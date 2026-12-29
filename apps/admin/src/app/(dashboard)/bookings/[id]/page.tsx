@@ -500,41 +500,47 @@ export default function BookingDetailPage({ params }: { params: Promise<{ id: st
           </Card>
 
           {/* Payment */}
-          {booking.payment && (
-            <Card>
-              <CardHeader>
-                <CardTitle>Payment</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="grid grid-cols-3 gap-4">
-                  {[
-                    { label: 'Amount', value: formatCurrency(booking.payment.amount) },
-                    { label: 'Method', value: booking.payment.method ?? '—' },
-                    {
-                      label: 'Status',
-                      value: (
-                        <Badge
-                          variant={booking.payment.status === 'CAPTURED' ? 'success' : 'warning'}
-                        >
-                          {booking.payment.status}
-                        </Badge>
-                      ),
-                    },
-                    { label: 'Gateway ID', value: booking.payment.razorpayPaymentId ?? '—' },
-                    { label: 'Order ID', value: booking.payment.razorpayOrderId ?? '—' },
-                    {
-                      label: 'Paid At',
-                      value: booking.payment.paidAt ? formatDateTime(booking.payment.paidAt) : '—',
-                    },
-                  ].map(({ label, value }) => (
-                    <div key={label}>
-                      <p className="text-[11px] text-[#9CA3AF] uppercase tracking-wide">{label}</p>
-                      <div className="mt-0.5 text-sm font-medium text-[#111827]">{value}</div>
+          {[
+            { title: 'Payment', payment: booking.payment },
+            { title: 'Additional Charge Payment', payment: booking.additionalPayment },
+          ].map(
+            ({ title, payment }) =>
+              payment && (
+                <Card key={payment.id}>
+                  <CardHeader>
+                    <CardTitle>{title}</CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="grid grid-cols-3 gap-4">
+                      {[
+                        { label: 'Amount', value: formatCurrency(payment.amount) },
+                        { label: 'Method', value: payment.method ?? '—' },
+                        {
+                          label: 'Status',
+                          value: (
+                            <Badge variant={payment.status === 'CAPTURED' ? 'success' : 'warning'}>
+                              {payment.status}
+                            </Badge>
+                          ),
+                        },
+                        { label: 'Gateway ID', value: payment.razorpayPaymentId ?? '—' },
+                        { label: 'Order ID', value: payment.razorpayOrderId ?? '—' },
+                        {
+                          label: 'Paid At',
+                          value: payment.paidAt ? formatDateTime(payment.paidAt) : '—',
+                        },
+                      ].map(({ label, value }) => (
+                        <div key={label}>
+                          <p className="text-[11px] text-[#9CA3AF] uppercase tracking-wide">
+                            {label}
+                          </p>
+                          <div className="mt-0.5 text-sm font-medium text-[#111827]">{value}</div>
+                        </div>
+                      ))}
                     </div>
-                  ))}
-                </div>
-              </CardContent>
-            </Card>
+                  </CardContent>
+                </Card>
+              ),
           )}
         </div>
 

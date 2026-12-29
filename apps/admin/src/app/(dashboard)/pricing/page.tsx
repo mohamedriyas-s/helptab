@@ -26,7 +26,6 @@ function PricingRuleDialog({
 }) {
   const [label, setLabel] = React.useState('');
   const [baseFee, setBaseFee] = React.useState('');
-  const [taxPercent, setTaxPercent] = React.useState('');
   const [cancellationFeePercent, setCancellationFeePercent] = React.useState('');
   const [cancellationWindowMins, setCancellationWindowMins] = React.useState('');
 
@@ -37,7 +36,6 @@ function PricingRuleDialog({
     if (open) {
       setLabel(rule?.label ?? '');
       setBaseFee(rule?.baseFee ? String(rule.baseFee) : '');
-      setTaxPercent(rule?.taxPercent ? String(rule.taxPercent) : '');
       setCancellationFeePercent(
         rule?.cancellationFeePercent ? String(rule.cancellationFeePercent) : '',
       );
@@ -48,14 +46,13 @@ function PricingRuleDialog({
   }, [open, rule]);
 
   const handleSave = () => {
-    if (!label.trim() || !baseFee || !taxPercent) {
-      return toast.error('Label, Base Fee, and Tax % are required');
+    if (!label.trim() || !baseFee) {
+      return toast.error('Label and Base Fee are required');
     }
 
     const payload = {
       label: label.trim(),
       baseFee: Number(baseFee),
-      taxPercent: Number(taxPercent),
       cancellationFeePercent: cancellationFeePercent ? Number(cancellationFeePercent) : undefined,
       cancellationWindowMins: cancellationWindowMins ? Number(cancellationWindowMins) : undefined,
     };
@@ -115,22 +112,6 @@ function PricingRuleDialog({
               placeholder="e.g. 5000 for $50"
               value={baseFee}
               onChange={(e) => setBaseFee(e.target.value)}
-            />
-          </div>
-          <div>
-            <label
-              htmlFor="pricing-tax-percent"
-              className="text-sm font-medium text-[#374151] mb-1 block"
-            >
-              Tax %
-            </label>
-            <input
-              id="pricing-tax-percent"
-              type="number"
-              className="w-full rounded-lg border border-[#E5E7EB] bg-[#F8F8F7] px-3 py-2 text-sm text-[#374151] focus:outline-none focus:ring-2 focus:ring-[#6F7F5F33]"
-              placeholder="18"
-              value={taxPercent}
-              onChange={(e) => setTaxPercent(e.target.value)}
             />
           </div>
           <div>
@@ -214,12 +195,6 @@ export default function PricingPage() {
       size: 100,
     },
     {
-      id: 'taxPercent',
-      header: 'Tax %',
-      cell: ({ row }) => <span className="text-[#374151]">{row.original.taxPercent}%</span>,
-      size: 100,
-    },
-    {
       id: 'cancellation',
       header: 'Cancellation Settings',
       cell: ({ row }) => (
@@ -297,7 +272,7 @@ export default function PricingPage() {
         <div>
           <h1 className="text-xl font-bold text-[#111827]">Pricing Rules</h1>
           <p className="mt-0.5 text-sm text-[#6B7280]">
-            Manage platform pricing, base fees, and tax percentages
+            Manage platform pricing and base fees. Prices include all taxes.
           </p>
         </div>
         <Button variant="primary" onClick={handleNew}>

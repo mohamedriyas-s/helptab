@@ -24,6 +24,7 @@ const STATUS_OPTIONS = [
   { label: 'Confirmed', value: 'CONFIRMED' },
   { label: 'Assigned', value: 'ASSIGNED' },
   { label: 'In Progress', value: 'IN_PROGRESS' },
+  { label: 'Pending Collection', value: 'PENDING_COLLECTION' },
   { label: 'Completed', value: 'COMPLETED' },
   { label: 'Cancelled', value: 'CANCELLED' },
   { label: 'Failed', value: 'FAILED' },

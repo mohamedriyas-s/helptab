@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import type { PricingRule } from '@/lib/types';
+
 import { apiClient } from '../client';
 import { endpoints } from '../endpoints';
 
@@ -21,7 +22,6 @@ export function useCreatePricingRule() {
       categoryId?: string;
       label: string;
       baseFee: number;
-      taxPercent: number;
       cancellationFeePercent?: number;
       cancellationWindowMins?: number;
     }) => {
@@ -37,16 +37,18 @@ export function useCreatePricingRule() {
 export function useUpdatePricingRule() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async ({ id, payload }: {
+    mutationFn: async ({
+      id,
+      payload,
+    }: {
       id: string;
       payload: {
         label?: string;
         baseFee?: number;
-        taxPercent?: number;
         cancellationFeePercent?: number;
         cancellationWindowMins?: number;
         isActive?: boolean;
-      }
+      };
     }) => {
       const { data } = await apiClient.patch(endpoints.admin.pricingRule(id), payload);
       return data;

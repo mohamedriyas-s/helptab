@@ -36,7 +36,7 @@ export function formatRelative(dateStr: string | Date): string {
 // ─── Numbers ──────────────────────────────────────────────
 export function formatNumber(n: number): string {
   if (n >= 1_00_000) return `${(n / 1_00_000).toFixed(1)}L`;
-  if (n >= 1_000)   return `${(n / 1_000).toFixed(1)}K`;
+  if (n >= 1_000) return `${(n / 1_000).toFixed(1)}K`;
   return n.toString();
 }
 
@@ -71,12 +71,16 @@ export type BookingStatus =
   | 'EN_ROUTE'
   | 'ARRIVED'
   | 'IN_PROGRESS'
+  | 'PRICE_REVISION_PENDING'
+  | 'AWAITING_COMPLETION_VERIFICATION'
+  | 'PENDING_COLLECTION'
   | 'COMPLETED'
   | 'CANCELLED'
   | 'FAILED';
 
 export type VerificationStatus = 'PENDING' | 'UNDER_REVIEW' | 'VERIFIED' | 'REJECTED';
-export type PaymentStatus = 'PENDING' | 'AUTHORIZED' | 'CAPTURED' | 'FAILED' | 'REFUNDED' | 'PARTIALLY_REFUNDED';
+export type PaymentStatus =
+  'PENDING' | 'AUTHORIZED' | 'CAPTURED' | 'FAILED' | 'REFUNDED' | 'PARTIALLY_REFUNDED';
 
 export function bookingStatusLabel(status: BookingStatus): string {
   const map: Record<BookingStatus, string> = {
@@ -88,6 +92,9 @@ export function bookingStatusLabel(status: BookingStatus): string {
     EN_ROUTE: 'En Route',
     ARRIVED: 'Arrived',
     IN_PROGRESS: 'In Progress',
+    PRICE_REVISION_PENDING: 'Extra Charge Requested',
+    AWAITING_COMPLETION_VERIFICATION: 'Waiting For Completion Code',
+    PENDING_COLLECTION: 'Pending Collection',
     COMPLETED: 'Completed',
     CANCELLED: 'Cancelled',
     FAILED: 'Failed',
@@ -95,22 +102,35 @@ export function bookingStatusLabel(status: BookingStatus): string {
   return map[status] ?? status;
 }
 
-export function bookingStatusVariant(status: BookingStatus): 'success' | 'warning' | 'danger' | 'info' | 'neutral' | 'accent' {
+export function bookingStatusVariant(
+  status: BookingStatus,
+): 'success' | 'warning' | 'danger' | 'info' | 'neutral' | 'accent' {
   if (status === 'COMPLETED') return 'success';
   if (status === 'CANCELLED' || status === 'FAILED') return 'danger';
   if (status === 'IN_PROGRESS' || status === 'EN_ROUTE' || status === 'ARRIVED') return 'info';
-  if (status === 'PENDING_PAYMENT' || status === 'DRAFT') return 'warning';
+  if (
+    status === 'PENDING_PAYMENT' ||
+    status === 'DRAFT' ||
+    status === 'PRICE_REVISION_PENDING' ||
+    status === 'AWAITING_COMPLETION_VERIFICATION' ||
+    status === 'PENDING_COLLECTION'
+  )
+    return 'warning';
   return 'accent';
 }
 
-export function verificationStatusVariant(status: VerificationStatus): 'success' | 'warning' | 'danger' | 'neutral' {
+export function verificationStatusVariant(
+  status: VerificationStatus,
+): 'success' | 'warning' | 'danger' | 'neutral' {
   if (status === 'VERIFIED') return 'success';
   if (status === 'REJECTED') return 'danger';
   if (status === 'UNDER_REVIEW') return 'warning';
   return 'neutral';
 }
 
-export function paymentStatusVariant(status: PaymentStatus): 'success' | 'warning' | 'danger' | 'neutral' | 'info' {
+export function paymentStatusVariant(
+  status: PaymentStatus,
+): 'success' | 'warning' | 'danger' | 'neutral' | 'info' {
   if (status === 'CAPTURED') return 'success';
   if (status === 'FAILED') return 'danger';
   if (status === 'REFUNDED' || status === 'PARTIALLY_REFUNDED') return 'warning';
