@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../storage/local_storage.dart';
 import '../../features/booking/presentation/providers/booking_provider.dart';
 import '../../features/booking/presentation/providers/tracking_provider.dart';
+import '../../features/booking/presentation/providers/video_upload_provider.dart';
 import '../../features/notifications/data/datasources/fcm_service.dart';
 import '../../features/notifications/presentation/providers/notification_provider.dart';
 
@@ -28,18 +29,23 @@ class _ScaffoldWithNavBarState extends ConsumerState<ScaffoldWithNavBar> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      _connectGlobalRealtimeSync();
+
+      // Tapped notifications open their screen from here on
+      FCMService.setRouteOpener(_openRoute);
+
+      // Videos that were still uploading when the app was closed
+      ref.read(videoUploadProvider.notifier).resume();
+
       // Register FCM token and start listening for foreground messages
       // This happens safely after login because ScaffoldWithNavBar is only
       // rendered for authenticated routes.
       ref.read(fcmServiceProvider).registerAfterLogin();
-      _connectGlobalRealtimeSync();
-
-      // Consume any pending deep-link from a notification tap
-      final pendingRoute = FCMService.consumePendingRoute();
-      if (pendingRoute != null) {
-        context.push('/booking-detail/$pendingRoute');
-      }
     });
+  }
+
+  void _openRoute(String route) {
+    if (mounted) context.push(route);
   }
 
   Future<void> _connectGlobalRealtimeSync() async {
@@ -64,6 +70,7 @@ class _ScaffoldWithNavBarState extends ConsumerState<ScaffoldWithNavBar> {
 
   @override
   void dispose() {
+    FCMService.setRouteOpener(null);
     _wsNotificationSub?.cancel();
     super.dispose();
   }

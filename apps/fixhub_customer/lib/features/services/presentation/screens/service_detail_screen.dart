@@ -10,7 +10,10 @@ import '../../../../core/widgets/fixhub_button.dart';
 import '../../../../core/router/route_names.dart';
 import '../../../home/data/models/sub_service_model.dart';
 import '../../../home/presentation/providers/home_provider.dart';
+import '../../../booking/data/models/address_model.dart';
 import '../../../booking/presentation/providers/booking_flow_provider.dart';
+import '../../../location/presentation/providers/location_provider.dart';
+import '../../../profile/presentation/providers/address_provider.dart';
 import '../../domain/service_issue_options.dart';
 
 /// Service detail screen — shows full info, issue tags, and "Book Now" CTA.
@@ -27,6 +30,7 @@ class ServiceDetailScreen extends ConsumerStatefulWidget {
 }
 
 class _ServiceDetailScreenState extends ConsumerState<ServiceDetailScreen> {
+  bool _isStarting = false;
   final Set<String> _selectedTags = {};
 
   @override
@@ -211,13 +215,23 @@ class _ServiceDetailScreenState extends ConsumerState<ServiceDetailScreen> {
                             color: categoryColor.withValues(alpha: 0.3),
                           ),
                         ),
-                        child: Text(
-                          service.formattedPrice,
-                          style:
-                              Theme.of(context).textTheme.titleLarge?.copyWith(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Text(
+                              service.formattedPrice,
+                              style: Theme.of(context).textTheme.titleLarge?.copyWith(
                                     fontWeight: FontWeight.bold,
                                     color: AppColors.textPrimary,
                                   ),
+                            ),
+                            Text(
+                              'Base price',
+                              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                                    color: AppColors.textSecondary,
+                                  ),
+                            ),
+                          ],
                         ),
                       ),
                     ],
@@ -422,17 +436,48 @@ class _ServiceDetailScreenState extends ConsumerState<ServiceDetailScreen> {
           child: FixHubButton(
             automationId: 'customer_service_detail_book_now_btn',
             label: 'Book Now — ${service.formattedPrice}',
-            onPressed: () {
-              ref.read(bookingFlowProvider.notifier).setService(service);
-              ref
-                  .read(bookingFlowProvider.notifier)
-                  .setIssueTags(_selectedTags.toList());
-              context.push(RouteNames.selectAddress);
-            },
+            isLoading: _isStarting,
+            onPressed: () => _bookNow(service),
           ),
         ),
       ),
     );
+  }
+
+  Future<void> _bookNow(SubServiceModel service) async {
+    if (_isStarting) return;
+    setState(() => _isStarting = true);
+    final flow = ref.read(bookingFlowProvider.notifier)
+      ..setService(service)
+      ..setIssueTags(_selectedTags.toList());
+
+    final address = await _usableDefaultAddress();
+    if (!mounted) return;
+    setState(() => _isStarting = false);
+    if (address == null) {
+      context.push(RouteNames.selectAddress);
+    } else {
+      flow.setAddress(address);
+      context.push(RouteNames.selectSlot);
+    }
+  }
+
+  /// The default address when HelpTab works there, otherwise null: then the customer chooses.
+  Future<AddressModel?> _usableDefaultAddress() async {
+    try {
+      final addresses = ref.read(addressesProvider).value ??
+          await ref.read(addressRepositoryProvider).getAddresses();
+      final address = addresses.where((a) => a.isDefault).firstOrNull;
+      if (address == null) return null;
+      final area = await ref.read(locationRepositoryProvider).validateServiceArea(
+            address.pincode.trim(),
+            lat: address.latitude,
+            lng: address.longitude,
+          );
+      return area.isCovered ? address : null;
+    } catch (_) {
+      return null;
+    }
   }
 
   String _heroImageForCategory(String categoryName) {

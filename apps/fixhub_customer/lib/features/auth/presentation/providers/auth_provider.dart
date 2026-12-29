@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
@@ -6,12 +7,14 @@ import '../../data/models/user_model.dart';
 import '../../data/repositories/auth_repository_impl.dart';
 import '../../domain/repositories/auth_repository.dart';
 import '../../../../core/network/dio_client.dart';
+import '../../../../core/session/session_provider.dart';
 import '../../../../core/storage/local_storage.dart';
 import '../../../../core/error/error_message.dart';
 import '../../../../core/error/failures.dart';
 import '../../../notifications/data/datasources/fcm_service.dart';
 import '../../../booking/presentation/providers/booking_flow_provider.dart';
 import '../../../booking/presentation/providers/booking_provider.dart';
+import '../../../booking/presentation/providers/video_upload_provider.dart';
 import '../../../notifications/presentation/providers/notification_provider.dart';
 import '../../../profile/presentation/providers/address_provider.dart';
 import '../../../location/presentation/providers/location_provider.dart';
@@ -87,7 +90,14 @@ class AuthNotifier extends StateNotifier<AuthState> {
   final AuthRepository _repository;
   final Ref _ref;
 
-  AuthNotifier(this._repository, this._ref) : super(const AuthState());
+  AuthNotifier(this._repository, this._ref) : super(const AuthState()) {
+    addListener((auth) {
+      final session = _ref.read(isLoggedInProvider.notifier);
+      if (session.state != auth.isAuthenticated) {
+        session.state = auth.isAuthenticated;
+      }
+    }, fireImmediately: false);
+  }
 
   /// Check if user is already logged in (on app start).
   Future<void> checkAuthStatus() async {
@@ -102,9 +112,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
         );
 
         // Register FCM device token
-        try {
-          await _ref.read(fcmServiceProvider).registerAfterLogin();
-        } catch (_) {}
+        unawaited(_registerForPush());
 
         // Refresh profile in background — if token is expired/invalid, force clean logout
         try {
@@ -204,9 +212,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
         user: response.user,
       );
       // Register FCM device token on login
-      try {
-        await _ref.read(fcmServiceProvider).registerAfterLogin();
-      } catch (_) {}
+      unawaited(_registerForPush());
     } on Failure catch (e) {
       state = state.copyWith(
         status: AuthStatus.error,
@@ -257,6 +263,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
   /// Logout and clear session.
   Future<void> logout() async {
     await _repository.logout();
+    unawaited(_ref.read(videoUploadProvider.notifier).clear());
     _resetUserSession();
     state = const AuthState(status: AuthStatus.unauthenticated);
   }
@@ -264,9 +271,18 @@ class AuthNotifier extends StateNotifier<AuthState> {
   /// Force logout immediately without network call (token is already invalid on server).
   /// Synchronously notifies GoRouter via _RouterNotifier to redirect to Welcome/Login.
   void forceLogout() {
+    if (state.status == AuthStatus.unauthenticated) return;
     _ref.read(localStorageProvider).clearAll();
+    unawaited(_ref.read(videoUploadProvider.notifier).clear());
     _resetUserSession();
     state = const AuthState(status: AuthStatus.unauthenticated);
+  }
+
+  /// Runs on its own: getting a push token can take a minute on a bad connection.
+  Future<void> _registerForPush() async {
+    try {
+      await _ref.read(fcmServiceProvider).registerAfterLogin();
+    } catch (_) {}
   }
 
   void _resetUserSession() {

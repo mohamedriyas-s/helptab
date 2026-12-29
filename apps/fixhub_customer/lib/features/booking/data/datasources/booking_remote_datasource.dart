@@ -6,14 +6,40 @@ class BookingRemoteDataSource {
 
   BookingRemoteDataSource(this._dio);
 
-  Future<List<dynamic>> getBookings() async {
-    final response = await _dio.get(ApiEndpoints.bookings);
-    return _extractList(response.data);
+  /// All bookings that are not finished yet.
+  Future<List<dynamic>> getActiveBookings() async {
+    final bookings = <dynamic>[];
+    for (var page = 1; ; page++) {
+      final response = await _dio.get(
+        ApiEndpoints.bookings,
+        queryParameters: {'activeOnly': true, 'page': page, 'limit': 100},
+      );
+      bookings.addAll(_extractList(response.data));
+      if (_extractMeta(response.data)['hasNextPage'] != true) return bookings;
+    }
   }
 
-  Future<List<dynamic>> getBookingHistory() async {
-    final response = await _dio.get(ApiEndpoints.bookingHistory);
-    return _extractList(response.data);
+  /// One page of finished bookings. [status] is COMPLETED, CANCELLED, FAILED or null for all.
+  Future<({List<dynamic> items, bool hasNextPage, int total})> getBookingHistory({
+    int page = 1,
+    int limit = 10,
+    String? status,
+  }) async {
+    final response = await _dio.get(
+      ApiEndpoints.bookingHistory,
+      queryParameters: {'page': page, 'limit': limit, 'status': ?status},
+    );
+    final meta = _extractMeta(response.data);
+    return (
+      items: _extractList(response.data),
+      hasNextPage: meta['hasNextPage'] == true,
+      total: (meta['total'] as num?)?.toInt() ?? 0,
+    );
+  }
+
+  Future<Map<String, dynamic>> getInvoice(String paymentId) async {
+    final response = await _dio.get(ApiEndpoints.paymentInvoice(paymentId));
+    return _extractData(response.data);
   }
 
   Future<Map<String, dynamic>> getBooking(String id) async {
@@ -111,8 +137,8 @@ class BookingRemoteDataSource {
     return _extractData(response.data);
   }
 
-  Future<Map<String, dynamic>> payExtraCharge(String bookingId) async {
-    final response = await _dio.post(ApiEndpoints.bookingPayExtraCharge(bookingId));
+  Future<Map<String, dynamic>> renewOtp(String bookingId) async {
+    final response = await _dio.post(ApiEndpoints.bookingRenewOtp(bookingId));
     return _extractData(response.data);
   }
 
@@ -139,13 +165,20 @@ class BookingRemoteDataSource {
     return [];
   }
 
-  Future<bool> checkTechniciansAvailable(String subServiceId, String pincode) async {
+  Future<bool> checkTechniciansAvailable(
+    String subServiceId,
+    String pincode, {
+    required String date,
+    required String slot,
+  }) async {
     try {
       final response = await _dio.get(
         ApiEndpoints.checkTechnicians,
         queryParameters: {
           'subServiceId': subServiceId,
           'pincode': pincode,
+          'date': date,
+          'slot': slot,
         },
       );
       final data = response.data;
@@ -173,6 +206,11 @@ class BookingRemoteDataSource {
   Future<Map<String, dynamic>> verifyExtraChargePayment(Map<String, dynamic> data) async {
     final response = await _dio.post(ApiEndpoints.verifyExtraCharge, data: data);
     return _extractData(response.data);
+  }
+
+  Map<dynamic, dynamic> _extractMeta(dynamic data) {
+    final inner = data is Map && data['data'] is Map ? data['data'] as Map : data;
+    return inner is Map && inner['meta'] is Map ? inner['meta'] as Map : const {};
   }
 
   List<dynamic> _extractList(dynamic data) {

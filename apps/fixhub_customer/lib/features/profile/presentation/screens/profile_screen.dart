@@ -19,21 +19,13 @@ class ProfileScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final authState = ref.watch(authProvider);
-    final bookingsAsync = ref.watch(bookingsProvider);
+    final counts = ref.watch(bookingCountsProvider).value;
     final user = authState.user;
     final userName = user?.displayName ?? 'Customer';
     final firstLetter = userName.isNotEmpty ? userName[0].toUpperCase() : 'C';
 
-    // Count stats from bookings
-    int totalBookings = 0;
-    int completedBookings = 0;
-    if (bookingsAsync.hasValue) {
-      final bookings = bookingsAsync.value ?? [];
-      totalBookings = bookings.length;
-      completedBookings = bookings
-          .where((b) => b.statusType == BookingStatusType.completed)
-          .length;
-    }
+    final totalBookings = counts?.total ?? 0;
+    final completedBookings = counts?.completed ?? 0;
 
     return Scaffold(
       backgroundColor: AppColors.background,

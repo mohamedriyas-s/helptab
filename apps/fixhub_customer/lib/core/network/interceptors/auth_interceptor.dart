@@ -79,8 +79,19 @@ class AuthInterceptor extends QueuedInterceptor {
       return handler.next(err);
     }
 
+    // Sent without a login, or before a logout: this says nothing about the
+    // current login, so it must not be deleted.
+    final sentToken = err.requestOptions.headers['Authorization'];
+    final currentToken = await _ref.read(localStorageProvider).getAccessToken();
+    if (sentToken == null || currentToken == null) {
+      return handler.next(err);
+    }
+
     try {
-      final newAccessToken = await _getRefreshedToken(err);
+      // Another request has already refreshed the token
+      final newAccessToken = sentToken == 'Bearer $currentToken'
+          ? await _getRefreshedToken(err)
+          : currentToken;
       if (newAccessToken == null) {
         return handler.next(err);
       }
@@ -174,7 +185,8 @@ class AuthInterceptor extends QueuedInterceptor {
       }
     } on DioException catch (e) {
       debugPrint('[AuthInterceptor] Refresh failed: ${e.response?.statusCode} ${e.message}');
-      await _forceLogout();
+      // Without an answer from the server the login may still be good
+      if (e.response != null) await _forceLogout();
       _failAllWaiters('Refresh request failed');
       return null;
     } catch (e) {

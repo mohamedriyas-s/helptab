@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:pinput/pinput.dart';
@@ -270,6 +271,7 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
                     hapticFeedbackType: HapticFeedbackType.lightImpact,
                     closeKeyboardWhenCompleted: false,
                     keyboardType: TextInputType.number,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                   ),
                 ),
               ),

@@ -7,6 +7,7 @@ import '../../../../core/config/theme/app_radius.dart';
 import '../../../../core/config/theme/app_spacing.dart';
 import '../../../../core/error/error_message.dart';
 import '../../../../core/network/dio_client.dart';
+import '../../../../core/utils/payment_error.dart';
 import '../../../../core/widgets/fixhub_button.dart';
 import '../../../../core/widgets/fixhub_card.dart';
 import '../../../../core/widgets/fixhub_snackbar.dart';
@@ -14,6 +15,7 @@ import '../../data/datasources/booking_remote_datasource.dart';
 import '../../data/models/booking_model.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
 import '../providers/booking_provider.dart';
+import 'renew_otp_button.dart';
 
 /// Final Quotation and Gated Completion OTP Card for Customer.
 ///
@@ -53,9 +55,8 @@ class _FinalQuotationOtpCardState extends ConsumerState<FinalQuotationOtpCard> {
     super.dispose();
   }
 
-  double get _extraAmount => widget.booking.finalAdditionalAmount ?? 0.0;
-  double get _baseAmount =>
-      (widget.booking.totalAmount - _extraAmount).clamp(0.0, double.infinity);
+  double get _extraAmount => widget.booking.extraCharge;
+  double get _baseAmount => widget.booking.bookedAmount;
   bool get _isPaid => widget.booking.isExtraChargePaid;
   bool get _isCash => widget.booking.extraChargePaymentMethod == 'CASH';
 
@@ -140,8 +141,9 @@ class _FinalQuotationOtpCardState extends ConsumerState<FinalQuotationOtpCard> {
         setState(() => _isProcessing = false);
         FixHubSnackbar.show(
           context: context,
-          message: 'Payment verification failed. Please contact support.',
-          type: SnackbarType.error,
+          message: 'You have paid, but we could not confirm it yet. Please do not pay again. '
+              'This page updates by itself. If it does not, contact support.',
+          type: SnackbarType.info,
         );
       }
     }
@@ -150,10 +152,10 @@ class _FinalQuotationOtpCardState extends ConsumerState<FinalQuotationOtpCard> {
   void _handlePaymentError(PaymentFailureResponse response) {
     if (mounted) {
       setState(() => _isProcessing = false);
-      // Graceful cancellation / navigation back: no error popup, OTP remains safely locked
+      // The completion code stays locked
       FixHubSnackbar.show(
         context: context,
-        message: 'Payment not completed. You can retry whenever ready.',
+        message: paymentFailureMessage(response.code, response.message, response.error),
         type: SnackbarType.info,
       );
     }
@@ -225,10 +227,10 @@ class _FinalQuotationOtpCardState extends ConsumerState<FinalQuotationOtpCard> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text('Base Service Scope',
+                    const Text('Base price and platform fee',
                         style: TextStyle(color: AppColors.textSecondary)),
                     Text(
-                      '₹${_baseAmount.toStringAsFixed(0)} (Paid)',
+                      '${formatRupees(_baseAmount)} (Paid)',
                       style: const TextStyle(fontWeight: FontWeight.w500),
                     ),
                   ],
@@ -242,7 +244,7 @@ class _FinalQuotationOtpCardState extends ConsumerState<FinalQuotationOtpCard> {
                       style: const TextStyle(color: AppColors.textSecondary),
                     ),
                     Text(
-                      '₹${_extraAmount.toStringAsFixed(0)}',
+                      formatRupees(_extraAmount),
                       style: const TextStyle(fontWeight: FontWeight.w700),
                     ),
                   ],
@@ -254,7 +256,7 @@ class _FinalQuotationOtpCardState extends ConsumerState<FinalQuotationOtpCard> {
                     const Text('Total Final Amount',
                         style: TextStyle(fontWeight: FontWeight.w700)),
                     Text(
-                      '₹${widget.booking.totalAmount.toStringAsFixed(0)}',
+                      formatRupees(widget.booking.grandTotal),
                       style: const TextStyle(
                         fontWeight: FontWeight.w700,
                         fontSize: 16,
@@ -271,7 +273,7 @@ class _FinalQuotationOtpCardState extends ConsumerState<FinalQuotationOtpCard> {
           if (!_isPaid && _extraAmount > 0) ...[
             FixHubButton(
               automationId: 'customer_final_quote_pay_btn',
-              label: 'Pay ₹${_extraAmount.toStringAsFixed(0)} Online',
+              label: 'Pay ${formatRupees(_extraAmount)} Online',
               isLoading: _isProcessing,
               onPressed: _isProcessing ? null : _startPayment,
             ),
@@ -374,6 +376,10 @@ class _FinalQuotationOtpCardState extends ConsumerState<FinalQuotationOtpCard> {
                       color: AppColors.textSecondary,
                       height: 1.4,
                     ),
+                  ),
+                  RenewOtpButton(
+                    bookingId: widget.booking.id,
+                    expiresAt: widget.booking.completionOtpExpiresAt,
                   ),
                 ],
               ),

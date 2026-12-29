@@ -9,6 +9,7 @@ import '../../../../core/config/theme/app_radius.dart';
 import '../../../../core/config/theme/app_spacing.dart';
 import '../../../../core/error/error_message.dart';
 import '../../../../core/router/route_names.dart';
+import '../../../../core/widgets/automation_id.dart';
 import '../../../../core/widgets/fixhub_app_bar.dart';
 import '../../../../core/widgets/fixhub_button.dart';
 import '../../../../core/widgets/fixhub_card.dart';
@@ -140,7 +141,7 @@ class _BookingSummaryScreenState extends ConsumerState<BookingSummaryScreen> {
                                   style: Theme.of(context).textTheme.titleMedium,
                                 ),
                                 Text(
-                                  service.formattedPrice,
+                                  'Base price ${service.formattedPrice}',
                                   style: Theme.of(context)
                                       .textTheme
                                       .bodyMedium
@@ -188,9 +189,18 @@ class _BookingSummaryScreenState extends ConsumerState<BookingSummaryScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        'Scheduled For',
-                        style: Theme.of(context).textTheme.headlineMedium,
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            'Scheduled For',
+                            style: Theme.of(context).textTheme.headlineMedium,
+                          ),
+                          _ChangeLink(
+                            automationId: 'customer_summary_change_slot_btn',
+                            onTap: () => context.pop(), // Choose a Time is below this screen
+                          ),
+                        ],
                       ),
                       const SizedBox(height: AppSpacing.md),
                       Row(
@@ -233,23 +243,14 @@ class _BookingSummaryScreenState extends ConsumerState<BookingSummaryScreen> {
                             'Address',
                             style: Theme.of(context).textTheme.headlineMedium,
                           ),
-                          GestureDetector(
+                          _ChangeLink(
+                            automationId: 'customer_summary_change_address_btn',
                             onTap: () {
-                              context.pop();
-                              if (context.mounted && context.canPop()) {
-                                context.pop();
-                              }
+                              // Free times depend on the area, so the time is chosen again
+                              final router = GoRouter.of(context);
+                              router.pop();
+                              router.push(RouteNames.selectAddress, extra: true);
                             },
-                            child: Text(
-                              'Change',
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .labelMedium
-                                  ?.copyWith(
-                                    color: AppColors.buttonPrimary,
-                                    decoration: TextDecoration.underline,
-                                  ),
-                            ),
                           ),
                         ],
                       ),
@@ -327,7 +328,7 @@ class _BookingSummaryScreenState extends ConsumerState<BookingSummaryScreen> {
                         style: Theme.of(context).textTheme.headlineMedium,
                       ),
                       const SizedBox(height: AppSpacing.md),
-                      _PriceRow(label: 'Service Total', amount: service.basePrice),
+                      _PriceRow(label: 'Base price', amount: service.basePrice),
                       const SizedBox(height: AppSpacing.sm),
                       const _PriceRow(label: 'Platform Fee', amount: platformFee),
                       const Padding(
@@ -338,6 +339,13 @@ class _BookingSummaryScreenState extends ConsumerState<BookingSummaryScreen> {
                         label: 'Total Amount',
                         amount: total,
                         isTotal: true,
+                      ),
+                      const SizedBox(height: AppSpacing.xs),
+                      Text(
+                        'Prices include all taxes',
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              color: AppColors.textSecondary,
+                            ),
                       ),
                     ],
                   ),
@@ -359,6 +367,34 @@ class _BookingSummaryScreenState extends ConsumerState<BookingSummaryScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _ChangeLink extends StatelessWidget {
+  const _ChangeLink({required this.automationId, required this.onTap});
+
+  final String automationId;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return AutomationId(
+      id: automationId,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.xs),
+          child: Text(
+            'Change',
+            style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                  color: AppColors.buttonPrimary,
+                  decoration: TextDecoration.underline,
+                ),
+          ),
+        ),
       ),
     );
   }

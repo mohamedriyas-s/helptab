@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:dio/dio.dart';
 import 'failures.dart';
 
@@ -15,6 +16,13 @@ String friendlyErrorMessage(
     if (error.error is Failure) {
       final msg = (error.error as Failure).message;
       if (msg.isNotEmpty) return msg;
+    }
+
+    if ((error.response?.statusCode ?? 0) >= 500) {
+      return 'Service temporarily unavailable. Please try again later.';
+    }
+    if (error.error is SocketException || error.error is HttpException) {
+      return 'No internet connection. Please check your network.';
     }
 
     final data = error.response?.data;
@@ -60,6 +68,7 @@ String friendlyErrorMessage(
       raw.contains('HttpException') ||
       raw.contains('FormatException') ||
       raw.contains('TypeError') ||
+      raw.contains('is not a subtype of') ||
       raw.contains('Instance of')) {
     return fallback;
   }

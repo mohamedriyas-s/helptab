@@ -47,6 +47,9 @@ class BookingModel {
     this.technician,
     this.review,
     this.payment,
+    this.additionalPayment,
+    this.startOtpExpiresAt,
+    this.completionOtpExpiresAt,
     this.timeline = const [],
     this.media = const [],
   });
@@ -98,7 +101,13 @@ class BookingModel {
   final Map<String, dynamic>? subService;
   final Map<String, dynamic>? technician;
   final Map<String, dynamic>? review;
+  /// The payment of the booking itself.
   final Map<String, dynamic>? payment;
+
+  /// The payment of the extra charge.
+  final Map<String, dynamic>? additionalPayment;
+  final DateTime? startOtpExpiresAt;
+  final DateTime? completionOtpExpiresAt;
   final List<BookingTimelineModel> timeline;
   final List<Map<String, dynamic>> media;
 
@@ -110,17 +119,51 @@ class BookingModel {
 
   Map<String, dynamic> toJson() => _$BookingModelToJson(this);
 
-  String get formattedTotal => '₹${totalAmount.toStringAsFixed(0)}';
-  
-  // This helps when payment info is nested or needs to be derived. 
-  String get paymentStatus {
-    if (payment != null && payment!['status'] != null) {
-      final statusStr = payment!['status'].toString().toUpperCase();
-      if (statusStr == 'CAPTURED') return 'PAID';
-      return statusStr;
-    }
-    return 'PENDING';
-  } 
+  // ── Money ─────────────────────────────────────────────────────
+  // totalAmount is base price + platform fee, and also holds the extra charge
+  // once the technician has sent the final bill.
+
+  bool get hasFinalBill => finalAdditionalAmount != null;
+
+  /// The extra charge: from the final bill, or before that what the customer approved.
+  double get extraCharge =>
+      (hasFinalBill ? finalAdditionalAmount : approvedAdditionalAmount) ?? 0;
+
+  /// Base price and platform fee, paid with the booking.
+  double get bookedAmount => totalAmount - (finalAdditionalAmount ?? 0);
+
+  double get baseServicePrice => bookedAmount - platformFee;
+
+  double get grandTotal => bookedAmount + extraCharge;
+
+  bool get isBookingPaid => _bookingPaymentStatus == 'PAID';
+
+  /// True when there is no extra charge or the customer has paid it.
+  bool get isExtraChargePaid => extraCharge <= 0 || extraChargePaidAt != null;
+
+  double get amountPaid =>
+      (isBookingPaid ? bookedAmount : 0) +
+      (extraChargePaidAt != null ? extraCharge : 0);
+
+  double get amountDue {
+    final isClosed = statusType == BookingStatusType.cancelled ||
+        statusType == BookingStatusType.failed;
+    return isClosed ? 0 : grandTotal - amountPaid;
+  }
+
+  String get _bookingPaymentStatus {
+    final value = payment?['status']?.toString().toUpperCase() ?? 'PENDING';
+    return value == 'CAPTURED' ? 'PAID' : value;
+  }
+
+  /// PAID only when the customer owes nothing.
+  String get paymentStatus =>
+      isBookingPaid && amountDue > 0 ? 'PENDING' : _bookingPaymentStatus;
+
+  bool get canBeRated =>
+      review == null &&
+      technician != null &&
+      (status == 'COMPLETED' || isPendingCollection);
 
   BookingStatusType get statusType {
     switch (status.toUpperCase()) {
@@ -158,6 +201,11 @@ class BookingModel {
   }
 
   String get displayStatus {
+    switch (status.toUpperCase()) {
+      case 'PRICE_REVISION_PENDING': return 'Approval Needed';
+      case 'AWAITING_COMPLETION_VERIFICATION': return 'Awaiting Code';
+      case 'PENDING_COLLECTION': return 'Pending Collection';
+    }
     switch (statusType) {
       case BookingStatusType.pending: return 'Pending';
       case BookingStatusType.confirmed: return 'Confirmed';
@@ -173,11 +221,11 @@ class BookingModel {
 
   bool get isAwaitingVerification => status == 'AWAITING_COMPLETION_VERIFICATION';
   bool get isPendingCollection => status == 'PENDING_COLLECTION';
-  bool get isExtraChargePaid =>
-      extraChargePaidAt != null ||
-      extraChargePaymentMethod == 'CASH' ||
-      (finalAdditionalAmount ?? 0) <= 0;
 }
+
+/// 250 -> "₹250", 99.5 -> "₹99.50"
+String formatRupees(num amount) =>
+    '₹${amount.toStringAsFixed(amount == amount.roundToDouble() ? 0 : 2)}';
 
 double _parseDouble(dynamic value) {
   if (value is num) return value.toDouble();

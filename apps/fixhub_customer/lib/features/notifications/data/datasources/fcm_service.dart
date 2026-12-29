@@ -1,13 +1,17 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../domain/notification_route.dart';
 import '../../presentation/providers/notification_provider.dart';
 import '../../../booking/presentation/providers/booking_provider.dart';
 import '../../../../core/network/api_endpoints.dart';
 import '../../../../core/network/dio_client.dart';
+import '../../../../core/storage/local_storage.dart';
 import '../../../../firebase_options.dart';
 
 // ─── Background handler (top-level, required by FCM) ─────────────────────────
@@ -102,42 +106,43 @@ class FCMService {
           presentSound: true,
         ),
       ),
-      payload: message.data['bookingId'] as String?,
+      payload: jsonEncode(message.data),
     );
   }
 
   /// Deep-link handler when the user taps a local notification.
   static void _onNotificationTap(NotificationResponse response) {
-    final bookingId = response.payload;
-    if (bookingId != null && bookingId.isNotEmpty) {
-      // Navigate using the global navigator key set in app_router.dart.
-      // We import it lazily to avoid circular deps.
-      _navigateToBooking(bookingId);
+    try {
+      _open(jsonDecode(response.payload ?? '') as Map);
+    } catch (_) {
+      // A notification without a booking opens nothing
     }
   }
 
-  static void _navigateToBooking(String bookingId) {
-    // app_router.dart exposes navigatorKey — we call GoRouter via context.
-    // Since this may be invoked without a BuildContext (e.g. from background),
-    // we push through the global navigator key.
-    try {
-      // GoRouter.of cannot be called here; use a global key registered in app_router.
-      // The key is imported dynamically below — this avoids a circular import.
-      // ignore: avoid_dynamic_calls
-      _pendingBookingRoute = bookingId;
-    } catch (_) {}
+  static void _open(Map<dynamic, dynamic> data) {
+    final route = notificationRoute(data);
+    if (route == null) return;
+    final openRoute = _openRoute;
+    if (openRoute != null) {
+      openRoute(route);
+    } else {
+      _pendingRoute = route;
+    }
   }
 
-  /// If a notification was tapped while the app was terminated, this holds
-  /// the bookingId to navigate to once the app is ready.
-  static String? _pendingBookingRoute;
+  static void Function(String route)? _openRoute;
 
-  /// Call this from the home screen / shell scaffold initState to consume
-  /// any pending notification deep-link.
-  static String? consumePendingRoute() {
-    final route = _pendingBookingRoute;
-    _pendingBookingRoute = null;
-    return route;
+  /// A tapped notification that waits until the home screen is there.
+  static String? _pendingRoute;
+
+  /// The home screen passes the function that opens a route, and null when it closes.
+  static void setRouteOpener(void Function(String route)? openRoute) {
+    _openRoute = openRoute;
+    final pending = _pendingRoute;
+    if (openRoute != null && pending != null) {
+      _pendingRoute = null;
+      openRoute(pending);
+    }
   }
 
   // ── 2. Token registration (call after auth succeeds) ─────────────────────────
@@ -147,6 +152,13 @@ class FCMService {
   bool _listenersInitialized = false;
 
   Future<void> registerAfterLogin() async {
+    // Called by the login and by the home screen: one run is enough
+    return _registration ??= _register().whenComplete(() => _registration = null);
+  }
+
+  Future<void>? _registration;
+
+  Future<void> _register() async {
     // Wire foreground & tap listeners (idempotent).
     if (!_listenersInitialized) {
       FirebaseMessaging.onMessage.listen(_handleForegroundMessage);
@@ -156,6 +168,12 @@ class FCMService {
         await _sendTokenToBackend(newToken);
       });
       _listenersInitialized = true;
+
+      // The app was closed and a tap on a notification started it.
+      final initialMessage = await _messaging.getInitialMessage();
+      if (initialMessage != null) {
+        _handleNotificationOpen(initialMessage);
+      }
     }
 
     // Request permissions (iOS / Android 13+).
@@ -177,12 +195,6 @@ class FCMService {
     if (token != null) {
       await _sendTokenToBackend(token);
     }
-
-    // Check if the app was launched from a terminated state via a notification.
-    final initialMessage = await _messaging.getInitialMessage();
-    if (initialMessage != null) {
-      _handleNotificationOpen(initialMessage);
-    }
   }
 
   // ── Foreground message handler ────────────────────────────────────────────────
@@ -199,15 +211,8 @@ class FCMService {
     // inside the app; background/terminated pushes are handled by the OS.
   }
 
-  /// Called when the user taps a notification while the app is in the background
-  /// (but not terminated).
-  void _handleNotificationOpen(RemoteMessage message) {
-    final bookingId = message.data['bookingId'] as String?;
-    if (bookingId != null && bookingId.isNotEmpty) {
-      _pendingBookingRoute = bookingId;
-      debugPrint('[FCM] Notification opened → bookingId: $bookingId');
-    }
-  }
+  /// Called when the user taps a notification in the phone's notification list.
+  void _handleNotificationOpen(RemoteMessage message) => _open(message.data);
 
   // ── Token helpers ─────────────────────────────────────────────────────────────
 
@@ -238,6 +243,8 @@ class FCMService {
 
   Future<void> _sendTokenToBackend(String token) async {
     try {
+      final accessToken = await _ref.read(localStorageProvider).getAccessToken();
+      if (accessToken == null || accessToken.isEmpty) return; // Not logged in
       final dio = _ref.read(dioProvider);
       await dio.post(ApiEndpoints.registerDevice, data: {
         'deviceToken': token,

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path/path.dart' as p;
+import 'package:video_compress/video_compress.dart';
 
 import '../../../../core/config/theme/app_colors.dart';
 import '../../../../core/config/theme/app_radius.dart';
@@ -14,15 +15,17 @@ import '../../../../core/widgets/fixhub_button.dart';
 import '../../../../core/widgets/fixhub_card.dart';
 import '../../../../core/widgets/fixhub_snackbar.dart';
 import '../../../../core/widgets/fixhub_text_field.dart';
+import '../../data/models/video_upload_job.dart';
 import '../../data/services/booking_media_upload_service.dart';
 import '../../../services/domain/service_issue_options.dart';
 import '../providers/booking_provider.dart';
+import '../providers/video_upload_provider.dart';
+import '../widgets/video_upload_card.dart';
 
 /// Maximum allowable media files: 5 photos and 1 video (SRS §2.4)
 const _kMaxPhotos = 5;
 const _kMaxVideos = 1;
 const _kMaxPhotoBytes = 2 * 1024 * 1024; // 2MB
-const _kMaxVideoBytes = 30 * 1024 * 1024; // 30MB
 
 class AddIssueDetailsScreen extends ConsumerStatefulWidget {
   const AddIssueDetailsScreen({
@@ -46,6 +49,7 @@ class _AddIssueDetailsScreenState
 
   final List<XFile> _selectedPhotos = [];
   XFile? _selectedVideo;
+  int _videoSeconds = 0;
   List<Map<String, dynamic>> _existingMedia = [];
   String? _deletingMediaId;
 
@@ -71,7 +75,10 @@ class _AddIssueDetailsScreenState
 
   int get _totalPhotoCount => _existingPhotoCount + _selectedPhotos.length;
 
-  bool get _hasAnyVideo => _existingVideoCount > 0 || _selectedVideo != null;
+  bool get _hasAnyVideo =>
+      _existingVideoCount > 0 ||
+      _selectedVideo != null ||
+      ref.read(videoUploadProvider).containsKey(widget.bookingId);
 
   List<String> _quickChips = ServiceIssueOptions.forService();
 
@@ -276,14 +283,17 @@ class _AddIssueDetailsScreenState
           );
           return;
         }
-        final length = await file.length();
-        if (length > _kMaxVideoBytes) {
-          if (mounted) {
-            FixHubSnackbar.error(context, 'Video must be smaller than 30MB');
-          }
+        final info = await VideoCompress.getMediaInfo(file.path);
+        if (!mounted) return;
+        final problem = videoLengthProblem(info.duration);
+        if (problem != null) {
+          FixHubSnackbar.error(context, problem);
           return;
         }
-        setState(() => _selectedVideo = file);
+        setState(() {
+          _selectedVideo = file;
+          _videoSeconds = info.duration! ~/ 1000;
+        });
       }
     } catch (e) {
       if (mounted) {
@@ -400,12 +410,10 @@ class _AddIssueDetailsScreenState
 
   Future<void> _saveAndSubmit() async {
     final description = _descriptionController.text.trim();
-    final allFiles = <XFile>[..._selectedPhotos];
-    if (_selectedVideo != null) {
-      allFiles.add(_selectedVideo!);
-    }
+    final photos = <XFile>[..._selectedPhotos];
+    final video = _selectedVideo;
 
-    if (description.isEmpty && allFiles.isEmpty) {
+    if (description.isEmpty && photos.isEmpty && video == null) {
       FixHubSnackbar.error(context, 'Please add a description or attach at least one photo/video');
       return;
     }
@@ -420,17 +428,14 @@ class _AddIssueDetailsScreenState
     try {
       final uploadService = ref.read(bookingMediaUploadServiceProvider);
 
-      // 1. Upload media files sequentially
-      for (int i = 0; i < allFiles.length; i++) {
-        final xfile = allFiles[i];
-        final isVid = _selectedVideo != null && xfile == _selectedVideo;
+      // 1. Upload the photos one after the other
+      for (int i = 0; i < photos.length; i++) {
+        final xfile = photos[i];
 
         if (mounted) {
           setState(() {
             _uploadingIndex = i + 1;
-            _uploadStatusText = isVid
-                ? 'Uploading video (${i + 1}/${allFiles.length})...'
-                : 'Uploading photo (${i + 1}/${allFiles.length})...';
+            _uploadStatusText = 'Uploading photo (${i + 1}/${photos.length})...';
             _uploadProgress = 0.0;
           });
         }
@@ -446,6 +451,8 @@ class _AddIssueDetailsScreenState
             }
           },
         );
+        // Uploaded: must not be sent again when a later step fails
+        _selectedPhotos.remove(xfile);
       }
 
       // 2. Update booking description
@@ -459,11 +466,26 @@ class _AddIssueDetailsScreenState
         await repo.updateIssueDetails(widget.bookingId, description: description);
       }
 
+      // 3. The video goes on by itself, also when the app is minimised
+      if (video != null) {
+        if (mounted) setState(() => _uploadStatusText = 'Preparing your video...');
+        await ref.read(videoUploadProvider.notifier).start(
+              bookingId: widget.bookingId,
+              videoPath: video.path,
+              durationSeconds: _videoSeconds,
+            );
+      }
+
       // Invalidate detail cache so UI refreshes
       ref.invalidate(bookingDetailProvider(widget.bookingId));
 
       if (mounted) {
-        FixHubSnackbar.success(context, 'Issue details updated successfully');
+        FixHubSnackbar.success(
+          context,
+          video == null
+              ? 'Issue details updated successfully'
+              : 'Saved. Your video is uploading, you can go on using the app.',
+        );
         context.pop();
       }
     } catch (e) {
@@ -477,12 +499,14 @@ class _AddIssueDetailsScreenState
           context,
           friendlyErrorMessage(e, fallback: 'Failed to save issue details'),
         );
+        _loadExistingMedia();
       }
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(videoUploadProvider.select((jobs) => jobs.containsKey(widget.bookingId)));
     final textTheme = Theme.of(context).textTheme;
 
     return Scaffold(
@@ -680,6 +704,8 @@ class _AddIssueDetailsScreenState
                   ],
                 ),
                 const SizedBox(height: AppSpacing.md),
+
+                VideoUploadCard(bookingId: widget.bookingId),
 
                 // Media thumbnails preview grid
                 if (_existingMedia.isNotEmpty || _selectedPhotos.isNotEmpty || _selectedVideo != null) ...[

@@ -32,6 +32,8 @@ import '../../features/booking/presentation/screens/booking_detail_screen.dart';
 import '../../features/booking/presentation/screens/add_issue_details_screen.dart';
 import '../../features/booking/presentation/screens/booking_tracking_screen.dart';
 import '../../features/booking/presentation/screens/booking_progress_screen.dart';
+import '../../features/booking/presentation/screens/invoice_screen.dart';
+import '../../features/booking/presentation/screens/rate_service_screen.dart';
 import 'route_names.dart';
 import 'scaffold_with_nav_bar.dart';
 
@@ -220,7 +222,8 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: RouteNames.selectAddress,
         name: 'selectAddress',
-        builder: (context, state) => const SelectAddressScreen(),
+        builder: (context, state) =>
+            SelectAddressScreen(returnToPrevious: state.extra == true),
       ),
       GoRoute(
         path: RouteNames.selectSlot,
@@ -249,6 +252,18 @@ final routerProvider = Provider<GoRouter>((ref) {
           final id = state.pathParameters['id']!;
           return BookingDetailScreen(bookingId: id);
         },
+      ),
+      GoRoute(
+        path: '/rate-service/:id',
+        name: 'rateService',
+        builder: (context, state) =>
+            RateBookingScreen(bookingId: state.pathParameters['id']!),
+      ),
+      GoRoute(
+        path: '/invoice/:paymentId',
+        name: 'invoice',
+        builder: (context, state) =>
+            InvoiceScreen(paymentId: state.pathParameters['paymentId']!),
       ),
       GoRoute(
         path: '/booking-issue-details/:id',

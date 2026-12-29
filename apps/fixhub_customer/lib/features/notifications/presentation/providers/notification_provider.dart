@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/datasources/notification_remote_datasource.dart';
 import '../../data/models/notification_model.dart';
 import '../../../../core/network/dio_client.dart';
+import '../../../../core/session/session_provider.dart';
 
 final notificationRemoteDataSourceProvider = Provider<NotificationRemoteDataSource>((ref) {
   final dio = ref.watch(dioProvider);
@@ -22,6 +23,8 @@ class NotificationsListNotifier extends AsyncNotifier<List<NotificationModel>> {
   FutureOr<List<NotificationModel>> build() async {
     _dataSource = ref.watch(notificationRemoteDataSourceProvider);
     _pollTimer?.cancel();
+    if (!ref.watch(isLoggedInProvider)) return const [];
+
     _pollTimer = Timer.periodic(const Duration(seconds: 4), (_) {
       refreshSilent();
     });
@@ -41,7 +44,9 @@ class NotificationsListNotifier extends AsyncNotifier<List<NotificationModel>> {
   Future<void> refreshSilent() async {
     try {
       final items = await _dataSource.getNotifications();
-      state = AsyncValue.data(items);
+      if (ref.mounted && ref.read(isLoggedInProvider)) {
+        state = AsyncValue.data(items);
+      }
     } catch (_) {}
   }
 

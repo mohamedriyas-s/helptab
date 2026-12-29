@@ -5,9 +5,11 @@ import 'package:intl/intl.dart';
 import '../../../../core/config/theme/app_colors.dart';
 import '../../../../core/config/theme/app_images.dart';
 import '../../../../core/config/theme/app_spacing.dart';
+import '../../../../core/widgets/automation_id.dart';
 import '../../../../core/widgets/fixhub_shimmer.dart';
 import '../../../../core/widgets/fixhub_error_state.dart';
 import '../../../../core/widgets/fixhub_status_chip.dart';
+import '../../data/models/booking_model.dart';
 import '../providers/booking_provider.dart';
 
 /// Bookings list screen — Active and History tabs with rich booking cards.
@@ -99,53 +101,201 @@ class _BookingsListScreenState extends ConsumerState<BookingsListScreen>
           ),
         ),
       ),
-      body: bookingsAsync.when(
-        data: (bookings) {
-          final activeStatuses = {
-            BookingStatusType.pending,
-            BookingStatusType.confirmed,
-            BookingStatusType.assigned,
-            BookingStatusType.enRoute,
-            BookingStatusType.arrived,
-            BookingStatusType.inProgress,
-          };
-          final activeBookings = bookings
-              .where((b) => activeStatuses.contains(b.statusType))
-              .toList();
-          final historyBookings = bookings
-              .where((b) =>
-                  b.statusType == BookingStatusType.completed ||
-                  b.statusType == BookingStatusType.cancelled ||
-                  b.statusType == BookingStatusType.failed)
-              .toList();
-
-          return RefreshIndicator(
-            color: AppColors.buttonPrimary,
-            backgroundColor: AppColors.elevatedSurface,
-            onRefresh: () async {
-              ref.invalidate(bookingsProvider);
-              await ref.read(bookingsProvider.future);
-            },
-            child: TabBarView(
-              controller: _tabController,
-              children: [
-                _BookingsList(bookings: activeBookings, isActive: true),
-                _BookingsList(bookings: historyBookings, isActive: false),
-              ],
+      body: TabBarView(
+        controller: _tabController,
+        children: [
+          bookingsAsync.when(
+            data: (bookings) => RefreshIndicator(
+              color: AppColors.buttonPrimary,
+              backgroundColor: AppColors.elevatedSurface,
+              onRefresh: () async {
+                ref.invalidate(bookingsProvider);
+                await ref.read(bookingsProvider.future);
+              },
+              child: _BookingsList(bookings: bookings, isActive: true),
             ),
-          );
-        },
-        loading: () => Padding(
-          padding: const EdgeInsets.all(AppSpacing.screenPadding),
-          child: FixHubShimmer.listPlaceholder(itemCount: 5),
-        ),
-        error: (error, stackTrace) {
-          debugPrint('[BookingsListScreen] Error: $error\n$stackTrace');
-          return FixHubErrorState(
-            onRetry: () => ref.invalidate(bookingsProvider),
-          );
-        },
+            loading: () => Padding(
+              padding: const EdgeInsets.all(AppSpacing.screenPadding),
+              child: FixHubShimmer.listPlaceholder(itemCount: 5),
+            ),
+            error: (error, stackTrace) => FixHubErrorState(
+              onRetry: () => ref.invalidate(bookingsProvider),
+            ),
+          ),
+          const _BookingHistory(),
+        ],
       ),
+    );
+  }
+}
+
+/// Finished bookings: a page at a time while scrolling, with a filter by status.
+class _BookingHistory extends ConsumerStatefulWidget {
+  const _BookingHistory();
+
+  @override
+  ConsumerState<_BookingHistory> createState() => _BookingHistoryState();
+}
+
+class _BookingHistoryState extends ConsumerState<_BookingHistory>
+    with AutomaticKeepAliveClientMixin {
+  static const _filters = {
+    'All': null,
+    'Completed': 'COMPLETED',
+    'Cancelled': 'CANCELLED',
+    'Failed': 'FAILED',
+  };
+
+  final List<BookingModel> _bookings = [];
+
+  /// Another filter starts at the top of its list.
+  final _scroll = ScrollController(keepScrollOffset: false);
+  String? _status;
+  int _page = 0;
+  bool _hasNextPage = true;
+  bool _isLoading = false;
+  bool _hasError = false;
+
+  /// Counts the restarts, so that a late answer for an old filter is ignored.
+  int _run = 0;
+
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load({bool restart = false}) async {
+    if (!restart && (_isLoading || !_hasNextPage)) return;
+    if (restart) _run++;
+    final run = _run;
+    final page = restart ? 1 : _page + 1;
+    setState(() {
+      _isLoading = true;
+      _hasError = false;
+    });
+    try {
+      final result = await ref
+          .read(bookingRepositoryProvider)
+          .getBookingHistory(page: page, status: _status);
+      if (!mounted || run != _run) return;
+      setState(() {
+        if (restart) _bookings.clear();
+        final known = {for (final booking in _bookings) booking.id};
+        _bookings.addAll(result.items.where((booking) => !known.contains(booking.id)));
+        _page = page;
+        _hasNextPage = result.hasNextPage;
+        _isLoading = false;
+      });
+    } catch (_) {
+      if (!mounted || run != _run) return;
+      setState(() {
+        _isLoading = false;
+        _hasError = true;
+      });
+    }
+  }
+
+  void _selectFilter(String? status) {
+    setState(() {
+      _status = status;
+      _bookings.clear();
+      _hasNextPage = true;
+    });
+    _load(restart: true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    // A booking that leaves the active list has moved to the history
+    ref.listen(bookingsProvider, (previous, next) {
+      final before = previous?.value?.map((b) => b.id).toSet() ?? const <String>{};
+      final now = next.value?.map((b) => b.id).toSet() ?? const <String>{};
+      if (before.difference(now).isNotEmpty) _load(restart: true);
+    });
+
+    return Column(
+      children: [
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.screenPadding),
+          child: Row(
+            children: [
+              for (final MapEntry(key: label, value: status) in _filters.entries)
+                Padding(
+                  padding: const EdgeInsets.only(right: AppSpacing.xs),
+                  child: AutomationId(
+                    id: 'customer_history_filter_${label.toLowerCase()}',
+                    child: ChoiceChip(
+                      label: Text(label),
+                      labelStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
+                            color: _status == status
+                                ? AppColors.background
+                                : AppColors.textPrimary,
+                          ),
+                      selectedColor: AppColors.buttonPrimary,
+                      showCheckmark: false,
+                      selected: _status == status,
+                      onSelected: (_) => _selectFilter(status),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        Expanded(child: _buildList()),
+      ],
+    );
+  }
+
+  Widget _buildList() {
+    if (_bookings.isEmpty && _isLoading) {
+      return Padding(
+        padding: const EdgeInsets.all(AppSpacing.screenPadding),
+        child: FixHubShimmer.listPlaceholder(itemCount: 5),
+      );
+    }
+    if (_bookings.isEmpty && _hasError) {
+      return FixHubErrorState(onRetry: () => _load(restart: true));
+    }
+
+    return RefreshIndicator(
+      color: AppColors.buttonPrimary,
+      backgroundColor: AppColors.elevatedSurface,
+      onRefresh: () => _load(restart: true),
+      child: _bookings.isEmpty
+          ? const _BookingsList(bookings: [], isActive: false)
+          : ListView.separated(
+              key: ValueKey(_status),
+              controller: _scroll,
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.all(AppSpacing.screenPadding),
+              itemCount: _bookings.length + (_hasNextPage ? 1 : 0),
+              separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.md),
+              itemBuilder: (context, index) {
+                if (index < _bookings.length) return _BookingCard(booking: _bookings[index]);
+                if (_hasError) {
+                  return TextButton(onPressed: _load, child: const Text('Load more'));
+                }
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (mounted) _load();
+                });
+                return const Padding(
+                  padding: EdgeInsets.all(AppSpacing.md),
+                  child: Center(child: CircularProgressIndicator()),
+                );
+              },
+            ),
     );
   }
 }
@@ -153,13 +303,21 @@ class _BookingsListScreenState extends ConsumerState<BookingsListScreen>
 class _BookingsList extends StatelessWidget {
   const _BookingsList({required this.bookings, required this.isActive});
 
-  final List<dynamic> bookings;
+  final List<BookingModel> bookings;
   final bool isActive;
 
   @override
   Widget build(BuildContext context) {
     if (bookings.isEmpty) {
-      return _EmptyBookingsState(isActive: isActive);
+      // Scrollable, so that pulling down refreshes it
+      return CustomScrollView(
+        slivers: [
+          SliverFillRemaining(
+            hasScrollBody: false,
+            child: _EmptyBookingsState(isActive: isActive),
+          ),
+        ],
+      );
     }
 
     return ListView.separated(
@@ -177,7 +335,7 @@ class _BookingsList extends StatelessWidget {
 class _BookingCard extends StatelessWidget {
   const _BookingCard({required this.booking});
 
-  final dynamic booking;
+  final BookingModel booking;
 
   @override
   Widget build(BuildContext context) {

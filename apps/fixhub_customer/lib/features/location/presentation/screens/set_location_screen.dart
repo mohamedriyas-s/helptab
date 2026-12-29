@@ -85,16 +85,7 @@ class _SetLocationScreenState extends ConsumerState<SetLocationScreen> {
     ref.listen<LocationState>(locationProvider, (previous, next) {
       if (!(ModalRoute.of(context)?.isCurrent ?? false)) return;
       if (next.status == LocationStatus.valid) {
-        final hasHomeInStack = GoRouter.of(context)
-            .routerDelegate
-            .currentConfiguration
-            .matches
-            .any((m) => m.matchedLocation == RouteNames.home);
-        if (hasHomeInStack && context.canPop()) {
-          context.pop();
-        } else {
-          context.go(RouteNames.home);
-        }
+        context.go(RouteNames.home);
       } else if (next.status == LocationStatus.invalid) {
         context.go(RouteNames.serviceAreaNotCovered);
       } else if (next.status == LocationStatus.error && next.errorMessage != null) {

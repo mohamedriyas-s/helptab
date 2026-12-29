@@ -27,6 +27,8 @@ class RouteNames {
   static const addIssueDetails = '/booking-issue-details/:id';
   static String addIssueDetailsPath(String id) => '/booking-issue-details/$id';
   static String bookingDetail(String id) => '/booking-detail/$id';
+  static String rateService(String bookingId) => '/rate-service/$bookingId';
+  static String invoice(String paymentId) => '/invoice/$paymentId';
 
   // Location Routes
   static const locationAccess = '/location/access';

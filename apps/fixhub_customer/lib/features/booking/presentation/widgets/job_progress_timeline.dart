@@ -100,14 +100,14 @@ class JobProgressTimeline extends StatelessWidget {
   String? _getEventTime(List<String> rawStatuses) {
     final event = booking.timeline.where((e) => rawStatuses.contains(e.status)).firstOrNull;
     if (event != null) {
-      return DateFormat('hh:mm a').format(event.createdAt);
+      return DateFormat('hh:mm a').format(event.createdAt.toLocal());
     }
     return null;
   }
   
   String? _getLastEventTime() {
     if (booking.timeline.isNotEmpty) {
-      return DateFormat('hh:mm a').format(booking.timeline.last.createdAt);
+      return DateFormat('hh:mm a').format(booking.timeline.last.createdAt.toLocal());
     }
     return null;
   }

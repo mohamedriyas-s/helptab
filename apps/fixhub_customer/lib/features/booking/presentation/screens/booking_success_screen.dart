@@ -10,7 +10,9 @@ import '../../../../core/config/theme/app_spacing.dart';
 import '../../../../core/router/route_names.dart';
 import '../../../../core/widgets/fixhub_button.dart';
 import '../../../../core/widgets/fixhub_card.dart';
+import '../../data/models/booking_model.dart';
 import '../providers/booking_flow_provider.dart';
+import '../providers/booking_provider.dart';
 
 class BookingSuccessScreen extends ConsumerWidget {
   const BookingSuccessScreen({super.key});
@@ -21,7 +23,20 @@ class BookingSuccessScreen extends ConsumerWidget {
     final serviceName = flowState.selectedService?.name ?? 'your service';
     final bookingId = flowState.draftBookingId;
 
-    return Scaffold(
+    final booking =
+        bookingId == null ? null : ref.watch(bookingDetailProvider(bookingId)).value;
+
+    void goHome() {
+      ref.read(bookingFlowProvider.notifier).clearFlow();
+      context.go(RouteNames.home);
+    }
+
+    return PopScope(
+      canPop: false, // Back must not return to the payment
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) goHome();
+      },
+      child: Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
         child: Padding(
@@ -80,6 +95,16 @@ class BookingSuccessScreen extends ConsumerWidget {
                           ),
                       textAlign: TextAlign.center,
                     ),
+                    const SizedBox(height: AppSpacing.md),
+                    if (booking != null)
+                      Text(
+                        'Booking ID: ${booking.bookingNumber}\n'
+                        '${booking.isBookingPaid ? 'Paid' : 'Payment'}: '
+                        '${formatRupees(booking.bookedAmount)}'
+                        '${booking.isBookingPaid ? '' : ' (${booking.paymentStatus})'}',
+                        style: Theme.of(context).textTheme.titleMedium?.copyWith(height: 1.5),
+                        textAlign: TextAlign.center,
+                      ),
                     const SizedBox(height: AppSpacing.xl),
 
                     // ── Stage 2: Add Issue Details Card ────────────────
@@ -190,10 +215,7 @@ class BookingSuccessScreen extends ConsumerWidget {
                     ),
                     const SizedBox(height: AppSpacing.xs),
                     TextButton(
-                      onPressed: () {
-                        ref.read(bookingFlowProvider.notifier).clearFlow();
-                        context.go(RouteNames.home);
-                      },
+                      onPressed: goHome,
                       child: Text(
                         'Back to Home',
                         style: Theme.of(context).textTheme.bodyMedium?.copyWith(
@@ -207,6 +229,7 @@ class BookingSuccessScreen extends ConsumerWidget {
             ],
           ),
         ),
+      ),
       ),
     );
   }

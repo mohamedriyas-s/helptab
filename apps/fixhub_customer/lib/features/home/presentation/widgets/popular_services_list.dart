@@ -161,7 +161,7 @@ class _ServiceCardState extends State<_ServiceCard>
                   const SizedBox(width: AppSpacing.xs),
                   Flexible(
                     child: Text(
-                      '· ${service.formattedDuration}',
+                      'Base price · ${service.formattedDuration}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(

@@ -9,6 +9,7 @@ import '../../../../core/widgets/automation_id.dart';
 import '../../../../core/widgets/fixhub_app_bar.dart';
 import '../../../../core/widgets/fixhub_error_state.dart';
 import '../../../../core/widgets/fixhub_shimmer.dart';
+import '../../domain/notification_route.dart';
 import '../providers/notification_provider.dart';
 import '../../data/models/notification_model.dart';
 
@@ -220,12 +221,8 @@ class _NotificationCard extends ConsumerWidget {
     }
 
     // Deep link handling (supports root bookingId or nested inside payload)
-    final data = notification.data;
-    final payload = data?['payload'] is Map ? (data!['payload'] as Map) : data;
-    final bookingId = payload?['bookingId'] as String?;
-    if (bookingId != null && bookingId.isNotEmpty) {
-      context.push('/booking-detail/$bookingId');
-    }
+    final route = notificationRoute(notification.data);
+    if (route != null) context.push(route);
   }
 
   @override
@@ -320,7 +317,7 @@ class _NotificationCard extends ConsumerWidget {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    _formatTime(notification.createdAt),
+                    _formatTime(notification.createdAt.toLocal()),
                     style: Theme.of(context).textTheme.labelSmall?.copyWith(
                           color: AppColors.textDisabled,
                         ),

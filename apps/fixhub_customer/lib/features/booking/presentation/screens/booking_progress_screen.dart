@@ -58,7 +58,7 @@ class BookingProgressScreen extends ConsumerWidget {
                                 ),
                           ),
                           Text(
-                            '#${booking.id.substring(0, 8).toUpperCase()}',
+                            booking.bookingNumber,
                             style: Theme.of(context).textTheme.titleSmall?.copyWith(
                                   fontWeight: FontWeight.bold,
                                 ),
@@ -109,7 +109,7 @@ class BookingProgressScreen extends ConsumerWidget {
                 ),
 
                 // Bottom Button
-                if (isCompleted && booking.review == null)
+                if (booking.canBeRated)
                   SizedBox(
                     width: double.infinity,
                     child: Semantics(
@@ -139,6 +139,7 @@ class BookingProgressScreen extends ConsumerWidget {
                         });
                       },
                       child: const Text('Submit Review'),
+                    ),
                     ),
                   ),
               ],

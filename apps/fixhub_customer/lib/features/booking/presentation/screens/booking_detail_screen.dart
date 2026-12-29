@@ -13,11 +13,17 @@ import '../../../../core/widgets/fixhub_card.dart';
 import '../../../../core/widgets/fixhub_shimmer.dart';
 import '../../../../core/widgets/fixhub_error_state.dart';
 import '../../../../core/widgets/fixhub_status_chip.dart';
+import '../../../../core/widgets/fixhub_snackbar.dart';
+import '../../../../core/error/error_message.dart';
 import '../providers/booking_provider.dart';
 import '../providers/tracking_provider.dart';
 import '../widgets/additional_charge_confirmation_card.dart';
 import '../widgets/final_quotation_otp_card.dart';
+import '../widgets/cancel_booking_dialog.dart';
+import '../widgets/payment_details_card.dart';
 import '../widgets/start_service_otp_card.dart';
+import '../widgets/technician_contact_card.dart';
+import '../widgets/video_upload_card.dart';
 import 'rate_service_screen.dart';
 import '../../../location/presentation/screens/pinpoint_location_screen.dart';
 
@@ -75,11 +81,13 @@ class BookingDetailScreen extends ConsumerWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
-                    'Booking ID: #${booking.id.substring(0, 8).toUpperCase()}',
-                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                          color: AppColors.textSecondary,
-                        ),
+                  Flexible(
+                    child: Text(
+                      'Booking ID: ${booking.bookingNumber}',
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                            color: AppColors.textSecondary,
+                          ),
+                    ),
                   ),
                   FixHubStatusChip(status: booking.statusType, label: booking.displayStatus),
                 ],
@@ -94,7 +102,9 @@ class BookingDetailScreen extends ConsumerWidget {
                     BookingStatusType.arrived,
                   ].contains(booking.statusType)) ...[
                 StartServiceOtpCard(
+                  bookingId: booking.id,
                   otp: booking.startOtp!,
+                  expiresAt: booking.startOtpExpiresAt,
                   isTechnicianArrived: booking.statusType == BookingStatusType.arrived,
                 ),
                 const SizedBox(height: AppSpacing.md),
@@ -134,6 +144,8 @@ class BookingDetailScreen extends ConsumerWidget {
                 ),
               ),
               const SizedBox(height: AppSpacing.md),
+
+              VideoUploadCard(bookingId: booking.id),
 
               // ── Issue Details ──────────────────────────────────
               _BookingIssueDetailsCard(
@@ -259,154 +271,7 @@ class BookingDetailScreen extends ConsumerWidget {
                 const SizedBox(height: AppSpacing.md),
               ],
 
-              // Payment
-              FixHubCard(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Payment Details',
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-                    Builder(
-                      builder: (context) {
-                        final extraCharge = (booking.finalAdditionalAmount ?? 0) > 0
-                            ? booking.finalAdditionalAmount!
-                            : 0.0;
-                        final basePrice = (booking.totalAmount -
-                                booking.platformFee -
-                                extraCharge)
-                            .clamp(0, double.infinity)
-                            .toDouble();
-                        final showBreakdown =
-                            booking.platformFee > 0 || extraCharge > 0;
-                        if (!showBreakdown) return const SizedBox.shrink();
-                        return Column(
-                          children: [
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Text(
-                                  'Base Service Price',
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .bodyMedium
-                                      ?.copyWith(
-                                        color: AppColors.textSecondary,
-                                      ),
-                                ),
-                                Text(
-                                  '₹${_fmtBookingAmt(basePrice)}',
-                                  style: Theme.of(context).textTheme.bodyMedium,
-                                ),
-                              ],
-                            ),
-                            if (booking.platformFee > 0) ...[
-                              const SizedBox(height: AppSpacing.xs),
-                              Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
-                                children: [
-                                  Text(
-                                    'Platform Fee',
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .bodyMedium
-                                        ?.copyWith(
-                                          color: AppColors.textSecondary,
-                                        ),
-                                  ),
-                                  Text(
-                                    '₹${_fmtBookingAmt(booking.platformFee)}',
-                                    style:
-                                        Theme.of(context).textTheme.bodyMedium,
-                                  ),
-                                ],
-                              ),
-                            ],
-                            if (extraCharge > 0) ...[
-                              const SizedBox(height: AppSpacing.xs),
-                              Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
-                                children: [
-                                  Text(
-                                    'Additional Charge',
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .bodyMedium
-                                        ?.copyWith(
-                                          color: AppColors.textSecondary,
-                                        ),
-                                  ),
-                                  Text(
-                                    '₹${_fmtBookingAmt(extraCharge)}',
-                                    style:
-                                        Theme.of(context).textTheme.bodyMedium,
-                                  ),
-                                ],
-                              ),
-                            ],
-                            const Divider(
-                              height: AppSpacing.md,
-                              color: AppColors.divider,
-                            ),
-                          ],
-                        );
-                      },
-                    ),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text('Total Paid', style: Theme.of(context).textTheme.bodyLarge),
-                        Text(
-                          '₹${_fmtBookingAmt(booking.totalAmount)}',
-                          style: Theme.of(context).textTheme.titleMedium,
-                        ),
-                      ],
-                    ),
-                    if (booking.approvedAdditionalAmount != null &&
-                        booking.approvedAdditionalAmount! > 0 &&
-                        !booking.isExtraChargePaid) ...[
-                      const SizedBox(height: AppSpacing.xs),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(
-                            'Approved Extra (Pending)',
-                            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                                  color: AppColors.warning,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                          ),
-                          Text(
-                            '+ ₹${_fmtBookingAmt(booking.approvedAdditionalAmount!)}',
-                            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                                  color: AppColors.warning,
-                                ),
-                          ),
-                        ],
-                      ),
-                    ],
-                    const SizedBox(height: AppSpacing.xs),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text('Status', style: Theme.of(context).textTheme.bodyLarge),
-                        Text(
-                          booking.paymentStatus,
-                          style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                                color: booking.paymentStatus == 'PAID'
-                                    ? AppColors.success
-                                    : AppColors.warning,
-                              ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
+              PaymentDetailsCard(booking: booking),
               const SizedBox(height: AppSpacing.md),
 
               // Technician Details
@@ -441,6 +306,7 @@ class BookingDetailScreen extends ConsumerWidget {
                                   style: Theme.of(context).textTheme.titleMedium,
                                 ),
                                 const SizedBox(height: AppSpacing.xxs),
+                                TechnicianRating(technician: booking.technician!),
                                 if ((booking.technician!['user']?['phone'] as String? ?? '').isNotEmpty ||
                                     (booking.technician!['user']?['email'] as String? ?? '').isNotEmpty)
                                   Text(
@@ -457,21 +323,10 @@ class BookingDetailScreen extends ConsumerWidget {
                           if ((booking.technician!['user']?['phone'] as String? ?? '').isNotEmpty)
                             IconButton(
                               icon: const Icon(Icons.phone, color: AppColors.buttonPrimary),
-                              onPressed: () async {
-                                final phone = booking.technician!['user']?['phone'];
-                                if (phone != null && phone.isNotEmpty) {
-                                  final uri = Uri.parse('tel:$phone');
-                                  if (await canLaunchUrl(uri)) {
-                                    await launchUrl(uri);
-                                  } else {
-                                    if (context.mounted) {
-                                      ScaffoldMessenger.of(context).showSnackBar(
-                                        const SnackBar(content: Text('Could not launch dialer')),
-                                      );
-                                    }
-                                  }
-                                }
-                              },
+                              onPressed: () => callTechnician(
+                                context,
+                                booking.technician!['user']!['phone'] as String,
+                              ),
                             ),
                         ],
                       ),
@@ -516,7 +371,7 @@ class BookingDetailScreen extends ConsumerWidget {
                                       style: Theme.of(context).textTheme.titleMedium,
                                     ),
                                     Text(
-                                      DateFormat('MMM d, hh:mm a').format(event.createdAt),
+                                      DateFormat('MMM d, hh:mm a').format(event.createdAt.toLocal()),
                                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
                                             color: AppColors.textSecondary,
                                           ),
@@ -575,35 +430,18 @@ class BookingDetailScreen extends ConsumerWidget {
                           borderRadius: BorderRadius.circular(16),
                         ),
                       ),
-                      onPressed: () {
-                        showDialog(
-                          context: context,
-                          builder: (ctx) => AlertDialog(
-                            title: const Text('Cancel Booking'),
-                            content: const Text('Are you sure you want to cancel this booking?'),
-                            actions: [
-                              Semantics(
-                                identifier: 'customer_booking_cancel_no_btn',
-                                child: TextButton(
-                                  key: const ValueKey('customer_booking_cancel_no_btn'),
-                                  onPressed: () => Navigator.pop(ctx),
-                                  child: const Text('No'),
-                                ),
-                              ),
-                              Semantics(
-                                identifier: 'customer_booking_cancel_yes_btn',
-                                child: TextButton(
-                                  key: const ValueKey('customer_booking_cancel_yes_btn'),
-                                  onPressed: () {
-                                    Navigator.pop(ctx);
-                                    ref.read(bookingActionProvider.notifier).cancelBooking(booking.id, 'User requested cancellation');
-                                  },
-                                  child: const Text('Yes, Cancel', style: TextStyle(color: AppColors.error)),
-                                ),
-                              ),
-                            ],
-                          ),
-                        );
+                      onPressed: () async {
+                        final reason = await showCancelBookingDialog(context);
+                        if (reason == null) return;
+                        try {
+                          await ref
+                              .read(bookingActionProvider.notifier)
+                              .cancelBooking(booking.id, reason);
+                        } catch (e) {
+                          if (context.mounted) {
+                            FixHubSnackbar.error(context, friendlyErrorMessage(e));
+                          }
+                        }
                       },
                       child: const Text('Cancel Booking'),
                     ),
@@ -694,7 +532,7 @@ class BookingDetailScreen extends ConsumerWidget {
                   ),
                 ),
 
-              if (booking.statusType == BookingStatusType.completed)
+              if (booking.canBeRated || booking.review != null)
                 if (booking.review != null)
                   Container(
                     width: double.infinity,
@@ -965,9 +803,6 @@ class _NoTechnicianFoundBanner extends StatelessWidget {
     );
   }
 }
-
-String _fmtBookingAmt(double amount) =>
-    amount == amount.roundToDouble() ? amount.toStringAsFixed(0) : amount.toStringAsFixed(2);
 
 class _BookingIssueDetailsCard extends StatelessWidget {
   const _BookingIssueDetailsCard({

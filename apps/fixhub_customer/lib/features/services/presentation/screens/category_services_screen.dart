@@ -134,6 +134,12 @@ class _ServiceListTile extends StatelessWidget {
                       ),
                 ),
                 Text(
+                  'Base price',
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: AppColors.textSecondary,
+                      ),
+                ),
+                Text(
                   service.formattedDuration,
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                         color: AppColors.textSecondary,

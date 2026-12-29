@@ -103,11 +103,7 @@ class BookingFlowNotifier extends StateNotifier<BookingFlowState> {
     
     state = state.copyWith(isLoading: true, errorMessage: null);
     try {
-      final slot = state.selectedSlot!;
-      // scheduledSlot must be 'HH:MM-HH:MM' in 24-hour format
-      final scheduledSlot = '${_to24h(slot.startTime)}-${_to24h(slot.endTime)}';
-      // scheduledDate must be 'YYYY-MM-DD'
-      final scheduledDate = slot.date.toIso8601String().split('T').first;
+      final (date: scheduledDate, slot: scheduledSlot) = apiSlot(state.selectedSlot!);
 
       final payload = {
         'subServiceId': state.selectedService!.id,
@@ -137,6 +133,12 @@ class BookingFlowNotifier extends StateNotifier<BookingFlowState> {
   void clearFlow() {
     state = const BookingFlowState();
   }
+
+  /// The date as 'YYYY-MM-DD' and the slot as 'HH:MM-HH:MM' (24 hours), as the server wants.
+  static ({String date, String slot}) apiSlot(TimeSlotModel slot) => (
+        date: slot.date.toIso8601String().split('T').first,
+        slot: '${_to24h(slot.startTime)}-${_to24h(slot.endTime)}',
+      );
 
   /// Converts a display time like '9:00 AM' or '1:00 PM' to '09:00' or '13:00'
   static String _to24h(String displayTime) {

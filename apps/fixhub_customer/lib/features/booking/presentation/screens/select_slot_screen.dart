@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import '../../../../core/config/theme/app_colors.dart';
 import '../../../../core/config/theme/app_spacing.dart';
 import '../../../../core/config/theme/app_radius.dart';
+import '../../../../core/widgets/automation_id.dart';
 import '../../../../core/widgets/fixhub_app_bar.dart';
 import '../../../../core/widgets/fixhub_button.dart';
 import '../../../../core/error/error_message.dart';
@@ -82,9 +83,15 @@ class _SelectSlotScreenState extends ConsumerState<SelectSlotScreen> {
 
     setState(() => _isChecking = true);
     final pincode = address.pincode.trim();
+    final slot = BookingFlowNotifier.apiSlot(_selectedSlot!);
     final isAvailable = await ref
         .read(bookingRepositoryProvider)
-        .checkTechniciansAvailable(service.id, pincode);
+        .checkTechniciansAvailable(
+          service.id,
+          pincode,
+          date: slot.date,
+          slot: slot.slot,
+        );
 
     if (!mounted) return;
     setState(() => _isChecking = false);
@@ -158,6 +165,11 @@ class _SelectSlotScreenState extends ConsumerState<SelectSlotScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // Free times depend on the area: another address needs a new choice
+    ref.listen(bookingFlowProvider.select((flow) => flow.selectedAddress?.id), (previous, next) {
+      if (previous != next) setState(() => _selectedSlot = null);
+    });
+
     final locationState = ref.watch(locationProvider);
     final bookingFlowState = ref.watch(bookingFlowProvider);
     final subServiceId = bookingFlowState.selectedService?.id;
@@ -179,6 +191,44 @@ class _SelectSlotScreenState extends ConsumerState<SelectSlotScreen> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          if (bookingFlowState.selectedAddress case final address?)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.screenPadding,
+                AppSpacing.xs,
+                AppSpacing.xs,
+                0,
+              ),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.location_on_outlined,
+                    size: 20,
+                    color: AppColors.textSecondary,
+                  ),
+                  const SizedBox(width: AppSpacing.xs),
+                  Expanded(
+                    child: Text(
+                      '${address.label}: ${address.formattedAddress}',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                            color: AppColors.textSecondary,
+                          ),
+                    ),
+                  ),
+                  AutomationId(
+                    id: 'customer_slot_change_address_btn',
+                    child: TextButton(
+                      onPressed: () =>
+                          context.push(RouteNames.selectAddress, extra: true),
+                      child: const Text('Change'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
           // ── Calendar Header ─────────────────────────────────
           Padding(
             padding: const EdgeInsets.fromLTRB(

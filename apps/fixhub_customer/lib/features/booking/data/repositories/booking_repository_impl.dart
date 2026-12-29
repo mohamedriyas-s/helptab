@@ -8,12 +8,31 @@ class BookingRepositoryImpl implements BookingRepository {
   BookingRepositoryImpl(this._remoteDataSource);
 
   @override
-  Future<List<BookingModel>> getBookings() async {
-    final data = await _remoteDataSource.getBookings();
-    return data
-        .map((e) => BookingModel.fromJson(Map<String, dynamic>.from(e)))
-        .toList();
+  Future<List<BookingModel>> getActiveBookings() async {
+    return _toBookings(await _remoteDataSource.getActiveBookings());
   }
+
+  @override
+  Future<BookingPage> getBookingHistory({
+    int page = 1,
+    int limit = 10,
+    String? status,
+  }) async {
+    final result = await _remoteDataSource.getBookingHistory(
+      page: page,
+      limit: limit,
+      status: status,
+    );
+    return (
+      items: _toBookings(result.items),
+      hasNextPage: result.hasNextPage,
+      total: result.total,
+    );
+  }
+
+  List<BookingModel> _toBookings(List<dynamic> data) => data
+      .map((e) => BookingModel.fromJson(Map<String, dynamic>.from(e)))
+      .toList();
 
   @override
   Future<BookingModel> getBooking(String id) async {
@@ -61,8 +80,18 @@ class BookingRepositoryImpl implements BookingRepository {
   }
 
   @override
-  Future<bool> checkTechniciansAvailable(String subServiceId, String pincode) async {
-    return _remoteDataSource.checkTechniciansAvailable(subServiceId, pincode);
+  Future<bool> checkTechniciansAvailable(
+    String subServiceId,
+    String pincode, {
+    required String date,
+    required String slot,
+  }) async {
+    return _remoteDataSource.checkTechniciansAvailable(
+      subServiceId,
+      pincode,
+      date: date,
+      slot: slot,
+    );
   }
 
   @override

@@ -190,7 +190,7 @@ class _BookingTrackingScreenState extends ConsumerState<BookingTrackingScreen> {
                                           ),
                                     ),
                                     Text(
-                                      '#${booking.id.substring(0, 8).toUpperCase()}',
+                                      booking.bookingNumber,
                                       style: Theme.of(context).textTheme.titleSmall?.copyWith(
                                             fontWeight: FontWeight.bold,
                                           ),
@@ -264,7 +264,9 @@ class _BookingTrackingScreenState extends ConsumerState<BookingTrackingScreen> {
                     if (booking.startOtp != null) ...[
                       const SizedBox(height: AppSpacing.md),
                       StartServiceOtpCard(
+                        bookingId: booking.id,
                         otp: booking.startOtp!,
+                        expiresAt: booking.startOtpExpiresAt,
                         isTechnicianArrived: isArrived,
                       ),
                     ],

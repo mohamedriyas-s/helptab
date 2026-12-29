@@ -6,6 +6,7 @@ import '../../../../core/config/theme/app_spacing.dart';
 import '../../../../core/widgets/fixhub_app_bar.dart';
 import '../../../../core/widgets/fixhub_button.dart';
 import '../../../../core/widgets/fixhub_card.dart';
+import '../../../../core/error/error_message.dart';
 import '../../../../core/router/route_names.dart';
 import '../providers/booking_flow_provider.dart';
 import '../providers/booking_provider.dart';
@@ -18,7 +19,10 @@ import '../../../../core/widgets/fixhub_shimmer.dart';
 import '../../../../core/widgets/fixhub_snackbar.dart';
 
 class SelectAddressScreen extends ConsumerStatefulWidget {
-  const SelectAddressScreen({super.key});
+  const SelectAddressScreen({super.key, this.returnToPrevious = false});
+
+  /// True when an already chosen address is changed: goes back instead of on.
+  final bool returnToPrevious;
 
   @override
   ConsumerState<SelectAddressScreen> createState() => _SelectAddressScreenState();
@@ -102,22 +106,33 @@ class _SelectAddressScreenState extends ConsumerState<SelectAddressScreen> {
     final pincode = _selectedAddress!.pincode.trim();
 
     // 1. Validate if this address pincode is within an active FixHub service area
-    final serviceAreaCheck = await ref
-        .read(locationRepositoryProvider)
-        .validateServiceArea(pincode, lat: _selectedAddress!.latitude, lng: _selectedAddress!.longitude);
-
-    if (!serviceAreaCheck.isCovered) {
-      if (!mounted) return;
-      setState(() => _isChecking = false);
-      _showUnserviceableAreaSheet(pincode);
+    final bool isCovered;
+    try {
+      final serviceAreaCheck = await ref
+          .read(locationRepositoryProvider)
+          .validateServiceArea(pincode, lat: _selectedAddress!.latitude, lng: _selectedAddress!.longitude);
+      isCovered = serviceAreaCheck.isCovered;
+    } catch (e) {
+      if (mounted) {
+        setState(() => _isChecking = false);
+        FixHubSnackbar.error(context, friendlyErrorMessage(e));
+      }
       return;
     }
 
     if (!mounted) return;
     setState(() => _isChecking = false);
+    if (!isCovered) {
+      _showUnserviceableAreaSheet(pincode);
+      return;
+    }
 
     ref.read(bookingFlowProvider.notifier).setAddress(_selectedAddress!);
-    context.push(RouteNames.selectSlot);
+    if (widget.returnToPrevious) {
+      context.pop();
+    } else {
+      context.push(RouteNames.selectSlot);
+    }
   }
 
   void _showUnserviceableAreaSheet(String pincode) {
@@ -240,15 +255,19 @@ class _SelectAddressScreenState extends ConsumerState<SelectAddressScreen> {
   Widget build(BuildContext context) {
     final addressesAsync = ref.watch(addressesProvider);
 
-    // Auto-select initial address: either already selected, or default, or first
+    // Auto-select initial address: the one of this booking, or default, or first
     addressesAsync.whenData((addresses) {
       if (_selectedAddress == null && addresses.isNotEmpty) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted && _selectedAddress == null) {
-            final defaultAddr = addresses.firstWhere(
-              (a) => a.isDefault,
-              orElse: () => addresses.first,
-            );
+            final currentId = widget.returnToPrevious
+                ? ref.read(bookingFlowProvider).selectedAddress?.id
+                : null;
+            final defaultAddr = addresses.where((a) => a.id == currentId).firstOrNull ??
+                addresses.firstWhere(
+                  (a) => a.isDefault,
+                  orElse: () => addresses.first,
+                );
             setState(() {
               _selectedAddress = defaultAddr;
             });

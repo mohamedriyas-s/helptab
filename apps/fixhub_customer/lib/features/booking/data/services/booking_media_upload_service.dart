@@ -106,6 +106,24 @@ class BookingMediaUploadService {
     return publicUrl;
   }
 
+  /// Step 1 for a video: returns where to send the file.
+  Future<String> prepareVideo(String bookingId, Map<String, dynamic> file) async {
+    final response = await _dio.post(ApiEndpoints.bookingMedia(bookingId), data: file);
+    return _unwrap(response.data)['uploadUrl'] as String;
+  }
+
+  /// Step 3 for a video: adds the uploaded file to the booking.
+  Future<void> attachVideo(
+    String bookingId,
+    Map<String, dynamic> file,
+    String uploadUrl,
+  ) async {
+    await _dio.post(
+      ApiEndpoints.bookingMedia(bookingId),
+      data: {...file, 'url': uploadUrl.split('?').first},
+    );
+  }
+
   Map<String, dynamic> _unwrap(dynamic data) {
     if (data is Map<String, dynamic> && data.containsKey('data')) {
       return data['data'] as Map<String, dynamic>;

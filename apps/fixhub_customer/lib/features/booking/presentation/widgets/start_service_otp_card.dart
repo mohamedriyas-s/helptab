@@ -5,17 +5,22 @@ import '../../../../core/config/theme/app_radius.dart';
 import '../../../../core/config/theme/app_spacing.dart';
 import '../../../../core/widgets/fixhub_card.dart';
 import '../../../../core/widgets/fixhub_snackbar.dart';
+import 'renew_otp_button.dart';
 
 /// Prominent, clean OTP card displayed to the customer to start the service.
 /// Adheres strictly to the FixHub Soft Neutral Design System.
 class StartServiceOtpCard extends StatelessWidget {
   const StartServiceOtpCard({
     super.key,
+    required this.bookingId,
     required this.otp,
+    this.expiresAt,
     this.isTechnicianArrived = false,
   });
 
+  final String bookingId;
   final String otp;
+  final DateTime? expiresAt;
   final bool isTechnicianArrived;
 
   @override
@@ -143,6 +148,7 @@ class StartServiceOtpCard extends StatelessWidget {
                   height: 1.4,
                 ),
           ),
+          RenewOtpButton(bookingId: bookingId, expiresAt: expiresAt),
         ],
       ),
     );

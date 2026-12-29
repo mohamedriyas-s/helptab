@@ -218,9 +218,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         onChanged: _onEmailChanged,
                         keyboardType: TextInputType.emailAddress,
                         autofillHints: const [AutofillHints.email],
-                        decoration: const InputDecoration(
+                        decoration: InputDecoration(
                           labelText: 'Email address',
                           hintText: 'you@example.com',
+                          errorText: _isValid || _emailController.text.trim().isEmpty
+                              ? null
+                              : 'Enter a valid email address',
                         ),
                       ),
                     ),

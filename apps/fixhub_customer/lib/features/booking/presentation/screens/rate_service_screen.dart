@@ -5,6 +5,27 @@ import '../../../../core/config/theme/app_spacing.dart';
 import '../../../../core/error/error_message.dart';
 import '../../../../core/widgets/fixhub_app_bar.dart';
 import '../providers/booking_provider.dart';
+import 'booking_detail_screen.dart';
+
+/// Opened by a notification: shows the rating, or the booking when it is already rated.
+class RateBookingScreen extends ConsumerWidget {
+  const RateBookingScreen({super.key, required this.bookingId});
+
+  final String bookingId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final booking = ref.watch(bookingDetailProvider(bookingId)).value;
+    if (booking == null || !booking.canBeRated) {
+      return BookingDetailScreen(bookingId: bookingId);
+    }
+    return RateServiceScreen(
+      bookingId: bookingId,
+      serviceName: booking.subService?['name'] ?? 'Service',
+      technicianName: booking.technician?['user']?['name'],
+    );
+  }
+}
 
 class RateServiceScreen extends ConsumerStatefulWidget {
   const RateServiceScreen({

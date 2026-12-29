@@ -114,6 +114,7 @@ class _PinpointLocationScreenState
   bool _isSaving = false;
   bool _isSearching = false;
   Timer? _debounceTimer;
+  Timer? _suggestTimer;
 
   String _resolvedTitle = 'Locating...';
   String _resolvedSubtitle = 'Drag the map to pinpoint your exact building';
@@ -134,6 +135,7 @@ class _PinpointLocationScreenState
   @override
   void dispose() {
     _debounceTimer?.cancel();
+    _suggestTimer?.cancel();
     _searchController.dispose();
     super.dispose();
   }
@@ -307,7 +309,47 @@ class _PinpointLocationScreenState
     }
   }
 
+  /// Shows matching places while the customer types.
+  void _onSearchChanged(String query) {
+    _suggestTimer?.cancel();
+    final trimmed = query.trim();
+    if (trimmed.length < 3) {
+      setState(() => _searchResults = []);
+      return;
+    }
+    setState(() {}); // Shows the clear button
+    // The free map service allows one request per second
+    _suggestTimer = Timer(const Duration(seconds: 1), () async {
+      final places = await _findPlaces(trimmed).catchError((_) => <Map<String, dynamic>>[]);
+      if (mounted && _searchController.text.trim() == trimmed) {
+        setState(() => _searchResults = places);
+      }
+    });
+  }
+
+  Future<List<Map<String, dynamic>>> _findPlaces(String query) async {
+    final dio = Dio(
+      BaseOptions(
+        connectTimeout: const Duration(seconds: 5),
+        receiveTimeout: const Duration(seconds: 5),
+        headers: {'User-Agent': 'FixHubCustomerApp/1.0'},
+      ),
+    );
+    final response = await dio.get(
+      'https://nominatim.openstreetmap.org/search',
+      queryParameters: {
+        'q': query,
+        'format': 'json',
+        'addressdetails': '1',
+        'limit': '5',
+        'countrycodes': 'in',
+      },
+    );
+    return (response.data as List).whereType<Map<String, dynamic>>().toList();
+  }
+
   Future<void> _performSearch(String query) async {
+    _suggestTimer?.cancel();
     final trimmed = query.trim();
     if (trimmed.isEmpty) return;
 
@@ -334,30 +376,8 @@ class _PinpointLocationScreenState
 
     // 2. Query free OpenStreetMap Nominatim API
     try {
-      final dio = Dio(
-        BaseOptions(
-          connectTimeout: const Duration(seconds: 5),
-          receiveTimeout: const Duration(seconds: 5),
-          headers: {'User-Agent': 'FixHubCustomerApp/1.0'},
-        ),
-      );
-
-      final response = await dio.get(
-        'https://nominatim.openstreetmap.org/search',
-        queryParameters: {
-          'q': trimmed,
-          'format': 'json',
-          'addressdetails': '1',
-          'limit': '5',
-          'countrycodes': 'in',
-        },
-      );
-
-      if (response.statusCode == 200 && response.data is List && mounted) {
-        final list = (response.data as List)
-            .whereType<Map<String, dynamic>>()
-            .toList();
-
+      final list = await _findPlaces(trimmed);
+      if (mounted) {
         setState(() {
           _searchResults = list;
           _isSearching = false;
@@ -675,6 +695,7 @@ class _PinpointLocationScreenState
                                               size: 18,
                                             ),
                                             onPressed: () {
+                                              _suggestTimer?.cancel();
                                               _searchController.clear();
                                               setState(() => _searchResults = []);
                                             },
@@ -687,6 +708,7 @@ class _PinpointLocationScreenState
                                 vertical: 12,
                               ),
                             ),
+                            onChanged: _onSearchChanged,
                             onSubmitted: _performSearch,
                           ),
                           ),

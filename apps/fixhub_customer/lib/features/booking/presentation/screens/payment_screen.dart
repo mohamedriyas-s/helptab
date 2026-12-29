@@ -9,6 +9,7 @@ import '../../../../core/widgets/fixhub_app_bar.dart';
 import '../../../../core/widgets/fixhub_button.dart';
 import '../../../../core/error/error_message.dart';
 import '../../../../core/router/route_names.dart';
+import '../../../../core/utils/payment_error.dart';
 import '../providers/booking_flow_provider.dart';
 import '../providers/booking_provider.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
@@ -25,10 +26,13 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
   late Razorpay _razorpay;
   bool _isProcessing = false;
   bool _isSuccess = false;
+
+  /// Set as soon as Razorpay has taken the money.
+  Map<String, dynamic>? _paidDetails;
   String? _errorMessage;
 
   Future<void> _releaseSlotHold() async {
-    if (_isSuccess) return;
+    if (_isSuccess || _paidDetails != null) return;
     final bookingId = ref.read(bookingFlowProvider).draftBookingId;
     if (bookingId != null && bookingId.isNotEmpty) {
       try {
@@ -101,6 +105,7 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
 
       _razorpay.open(options);
     } catch (e) {
+      if (!mounted) return;
       setState(() {
         _isProcessing = false;
         _errorMessage = friendlyErrorMessage(
@@ -114,48 +119,66 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
     }
   }
 
-  void _handlePaymentSuccess(PaymentSuccessResponse response) async {
-    // 3. Verify payment with backend
-    try {
-      final repo = ref.read(bookingRepositoryProvider);
-      await repo.verifyPayment({
-        'razorpayOrderId': response.orderId,
-        'razorpayPaymentId': response.paymentId,
-        'razorpaySignature': response.signature,
-      });
+  void _handlePaymentSuccess(PaymentSuccessResponse response) {
+    _paidDetails = {
+      'razorpayOrderId': response.orderId,
+      'razorpayPaymentId': response.paymentId,
+      'razorpaySignature': response.signature,
+    };
+    _confirmPayment();
+  }
 
-      if (mounted) {
-        _isSuccess = true;
-        FixHubSnackbar.success(context, 'Payment Successful!');
-        context.go(RouteNames.bookingSuccess);
-      }
+  // 3. Verify payment with backend
+  Future<void> _confirmPayment() async {
+    if (!mounted) return;
+    setState(() {
+      _isProcessing = true;
+      _errorMessage = null;
+    });
+
+    final repo = ref.read(bookingRepositoryProvider);
+    try {
+      await repo.verifyPayment(_paidDetails!);
     } catch (e) {
-      await _releaseSlotHold();
-      setState(() {
-        _isProcessing = false;
-        _errorMessage = 'Payment verification failed. Please contact support.';
-      });
-      if (mounted) {
-        FixHubSnackbar.error(context, _errorMessage!);
+      // Razorpay also tells the server directly, so the booking may be paid already
+      if (!await _isBookingPaid()) {
+        if (!mounted) return;
+        // The customer has paid: keep the booking and never ask for the money again
+        setState(() {
+          _isProcessing = false;
+          _errorMessage =
+              'You have paid, but we could not confirm it yet. Please do not pay again. '
+              'Check your internet connection and tap Check Payment. '
+              'If this message stays, contact support.';
+        });
+        return;
       }
+    }
+
+    if (mounted) {
+      _isSuccess = true;
+      FixHubSnackbar.success(context, 'Payment Successful!');
+      context.go(RouteNames.bookingSuccess);
+    }
+  }
+
+  Future<bool> _isBookingPaid() async {
+    try {
+      final id = ref.read(bookingFlowProvider).draftBookingId!;
+      return (await ref.read(bookingRepositoryProvider).getBooking(id)).isBookingPaid;
+    } catch (_) {
+      return false;
     }
   }
 
   void _handlePaymentError(PaymentFailureResponse response) {
-    final raw = response.message?.trim();
-    final friendlyMsg = (raw == null ||
-            raw.isEmpty ||
-            raw.toLowerCase() == 'undefined' ||
-            raw.toLowerCase() == 'null')
-        ? 'Payment was cancelled. Please tap Retry Payment to try again.'
-        : raw;
+    if (!mounted) return;
     setState(() {
       _isProcessing = false;
-      _errorMessage = friendlyMsg;
+      _errorMessage =
+          paymentFailureMessage(response.code, response.message, response.error);
     });
-    if (mounted) {
-      FixHubSnackbar.error(context, _errorMessage!);
-    }
+    FixHubSnackbar.error(context, _errorMessage!);
   }
 
   void _handleExternalWallet(ExternalWalletResponse response) {
@@ -240,6 +263,22 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
                       ),
                 ),
 
+              if (service != null) ...[
+                const SizedBox(height: AppSpacing.sm),
+                Text(
+                  'Base price ${service.formattedPrice} + platform fee ₹${platformFee.toStringAsFixed(0)}',
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
+                const SizedBox(height: AppSpacing.xxs),
+                Text(
+                  'Prices include all taxes',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: AppColors.textSecondary,
+                      ),
+                ),
+              ],
+
               const SizedBox(height: AppSpacing.xxl),
 
               // ── Secure Badge ──────────────────────────
@@ -307,14 +346,18 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
               // ── CTA ──────────────────────────────────
               FixHubButton(
                 automationId: 'customer_payment_pay_btn',
-                label: _errorMessage != null ? 'Retry Payment' : 'Pay Now',
+                label: _paidDetails != null
+                    ? 'Check Payment'
+                    : _errorMessage != null
+                        ? 'Retry Payment'
+                        : 'Pay Now',
                 isLoading: _isProcessing,
-                onPressed: _startPayment,
+                onPressed: _paidDetails != null ? _confirmPayment : _startPayment,
               ),
               const SizedBox(height: AppSpacing.md),
               FixHubButton.secondary(
                 automationId: 'customer_payment_cancel_btn',
-                label: 'Cancel',
+                label: _paidDetails != null ? 'Back' : 'Cancel',
                 onPressed: _isProcessing
                     ? null
                     : () async {

@@ -37,7 +37,7 @@ class ApiEndpoints {
   static String bookingReview(String id) => '/bookings/$id/review';
   static String bookingApproveRevision(String id) => '/bookings/$id/approve-revision';
   static String bookingRejectRevision(String id) => '/bookings/$id/reject-revision';
-  static String bookingPayExtraCharge(String id) => '/bookings/$id/pay-extra-charge';
+  static String bookingRenewOtp(String id) => '/bookings/$id/renew-otp';
 
   // ── Service Catalog ─────────────────────────────────────────
   // Backend CatalogController is registered under @Controller('catalog')
@@ -55,6 +55,7 @@ class ApiEndpoints {
   static String createExtraChargeOrder(String bookingId) =>
       '/payments/extra-charge-order/$bookingId';
   static const String verifyExtraCharge = '/payments/verify-extra-charge';
+  static String paymentInvoice(String paymentId) => '/payments/$paymentId/invoice';
 
   // ── Notifications ───────────────────────────────────────────
   static const String notifications = '/notifications';
