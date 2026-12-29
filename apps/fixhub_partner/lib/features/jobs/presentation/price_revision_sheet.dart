@@ -65,12 +65,6 @@ class _AdditionalChargeSheetState
     return double.tryParse(_amountController.text.trim()) ?? 0.0;
   }
 
-  bool get _canSubmit {
-    return _enteredAmount > 0 &&
-        _enteredAmount <= _kMaxAdditionalCharge &&
-        _reasonController.text.trim().isNotEmpty;
-  }
-
   void _addQuickAmount(int delta) {
     final current = _enteredAmount;
     final next = (current + delta).clamp(0.0, _kMaxAdditionalCharge);
@@ -131,9 +125,9 @@ class _AdditionalChargeSheetState
 
   @override
   Widget build(BuildContext context) {
-    final baseAmount = widget.job.totalAmount;
+    final platformFee = widget.job.platformFee;
     final additionalAmount = _enteredAmount;
-    final totalPayable = baseAmount + additionalAmount;
+    final totalPayable = widget.job.bookedAmount + additionalAmount;
 
     return Padding(
       padding: EdgeInsets.only(
@@ -240,9 +234,18 @@ class _AdditionalChargeSheetState
                           children: [
                             _PriceSummaryRow(
                               label: 'Base Service Price',
-                              value: '₹${_fmtAmount(baseAmount)}',
+                              value:
+                                  '₹${_fmtAmount(widget.job.baseServicePrice)}',
                               valueColor: AppColors.textSecondary,
                             ),
+                            if (platformFee > 0) ...[
+                              const SizedBox(height: AppSpacing.sm),
+                              _PriceSummaryRow(
+                                label: 'Platform Fee',
+                                value: '₹${_fmtAmount(platformFee)}',
+                                valueColor: AppColors.textSecondary,
+                              ),
+                            ],
                             const SizedBox(height: AppSpacing.sm),
                             _PriceSummaryRow(
                               label: 'Additional Charges',
@@ -294,9 +297,9 @@ class _AdditionalChargeSheetState
                             const TextInputType.numberWithOptions(decimal: true),
                         inputFormatters: [
                           FilteringTextInputFormatter.allow(
-                            RegExp(r'^\d{0,5}(\.\d{0,2})?'),
+                            RegExp(r'^\d{0,7}(\.\d{0,2})?'),
                           ),
-                          LengthLimitingTextInputFormatter(8),
+                          LengthLimitingTextInputFormatter(10),
                         ],
                         onChanged: (_) => setState(() {}),
                         validator: (value) {
@@ -461,7 +464,7 @@ class _AdditionalChargeSheetState
                               automationId: 'partner_revision_submit_btn',
                               label: 'Send for Approval',
                               isLoading: _isSubmitting,
-                              onPressed: _canSubmit ? _submit : null,
+                              onPressed: _submit,
                             ),
                           ),
                         ],

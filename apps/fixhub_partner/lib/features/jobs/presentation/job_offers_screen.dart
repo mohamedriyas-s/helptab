@@ -254,17 +254,16 @@ class _OfferCardState extends ConsumerState<_OfferCard> {
               ),
               if (reason == 'Other') ...[
                 const SizedBox(height: AppSpacing.sm),
-                TextFormField(
-                  Semantics(
-                    identifier: 'partner_offer_decline_reason_input',
-                    child: TextField(
-                      key: const ValueKey('partner_offer_decline_reason_input'),
-                      controller: customCtrl,
-                      decoration: const InputDecoration(hintText: 'Please specify...'),
-                      autofocus: true,
-                    ),
+                Semantics(
+                  identifier: 'partner_offer_decline_reason_input',
+                  child: TextFormField(
+                    key: const ValueKey('partner_offer_decline_reason_input'),
+                    controller: customCtrl,
+                    decoration: const InputDecoration(hintText: 'Please specify...'),
+                    autofocus: true,
                   ),
-                ],
+                ),
+              ],
             ],
           ),
           actions: [
@@ -287,6 +286,7 @@ class _OfferCardState extends ConsumerState<_OfferCard> {
                 child: const Text('Decline', style: TextStyle(color: AppColors.error)),
               ),
             ),
+          ],
         ),
       ),
     );

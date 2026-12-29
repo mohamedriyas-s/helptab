@@ -38,7 +38,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
     WidgetsBinding.instance.addObserver(this);
     // Initialize FCM and refresh data on mount
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      ref.read(fcmServiceProvider).initialize();
+      ref.read(fcmServiceProvider)
+        ..initialize()
+        ..openLaunchMessage();
       ref.read(notificationsProvider.notifier).load(silent: true);
       ref.invalidate(myJobsProvider(null));
       ref.invalidate(activeJobProvider);
@@ -117,6 +119,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
 
     final user = authState is AuthAuthenticated ? authState.user : null;
     final profile = profileAsync.value;
+
+    final isWaitingForApproval = profile != null && !profile.isVerified;
 
     final technicianName = (profile?.name != null && profile!.name!.trim().isNotEmpty)
         ? profile.name!.trim()
@@ -243,7 +247,12 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
                 sliver: SliverList(
                   delegate: SliverChildListDelegate([
                     // ── Availability Toggle ───────────────────────
-                    FpAvailabilityToggle(
+                    if (isWaitingForApproval)
+                      _ApprovalNotice(
+                        isRejected: profile.verificationStatus == 'REJECTED',
+                      )
+                    else
+                      FpAvailabilityToggle(
                       automationId: 'partner_dashboard_availability_toggle',
                       isAvailable: profile?.isAvailable ?? false,
                       isLoading: _isTogglingAvailability ||
@@ -341,10 +350,13 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
                     currentJobAsync.when(
                       loading: () => const FpJobCardSkeleton(),
                       error: (e, _) => _NoActiveJobCard(
+                        isWaitingForApproval: isWaitingForApproval,
                         onRefresh: () => ref.invalidate(activeJobProvider),
                       ),
                       data: (job) => job == null
-                          ? _NoActiveJobCard()
+                          ? _NoActiveJobCard(
+                              isWaitingForApproval: isWaitingForApproval,
+                            )
                           : _ActiveJobCard(job: job),
                     ),
 
@@ -632,10 +644,69 @@ class _ActiveJobCard extends StatelessWidget {
   }
 }
 
+/// Shown in place of the online switch until Admin has approved the technician.
+class _ApprovalNotice extends StatelessWidget {
+  final bool isRejected;
+
+  const _ApprovalNotice({required this.isRejected});
+
+  @override
+  Widget build(BuildContext context) {
+    final color = isRejected ? AppColors.error : AppColors.warning;
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.base),
+      decoration: BoxDecoration(
+        color: isRejected ? AppColors.errorLight : AppColors.warningLight,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(color: color.withValues(alpha: 0.3)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            isRejected
+                ? Icons.error_outline_rounded
+                : Icons.hourglass_top_rounded,
+            color: color,
+            size: 22,
+          ),
+          const SizedBox(width: AppSpacing.md),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  isRejected
+                      ? 'Documents not approved'
+                      : 'Awaiting Admin approval',
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  isRejected
+                      ? 'Please open Profile and upload your documents again.'
+                      : 'You can go online after Admin has approved your documents.',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _NoActiveJobCard extends StatelessWidget {
   final VoidCallback? onRefresh;
+  final bool isWaitingForApproval;
 
-  const _NoActiveJobCard({this.onRefresh});
+  const _NoActiveJobCard({
+    this.onRefresh,
+    this.isWaitingForApproval = false,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -664,7 +735,9 @@ class _NoActiveJobCard extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.xs),
           Text(
-            'No active jobs at the moment. Go online to receive requests.',
+            isWaitingForApproval
+                ? 'You will receive jobs after Admin has approved your documents.'
+                : 'No active jobs at the moment. Go online to receive requests.',
             textAlign: TextAlign.center,
             style: Theme.of(context).textTheme.bodySmall,
           ),

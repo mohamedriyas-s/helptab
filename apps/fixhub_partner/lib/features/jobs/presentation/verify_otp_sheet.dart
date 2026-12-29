@@ -1,11 +1,12 @@
-import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/config/theme/app_colors.dart';
 import '../../../core/config/theme/app_radius.dart';
 import '../../../core/config/theme/app_spacing.dart';
+import '../../../core/error/error_message.dart';
 import '../../../core/widgets/fp_button.dart';
+import '../data/job_repository.dart';
 import '../domain/job_models.dart';
 import 'job_provider.dart';
 
@@ -47,8 +48,6 @@ class _VerifyOtpSheetState extends ConsumerState<_VerifyOtpSheet> {
     super.dispose();
   }
 
-  bool get _canSubmit => _otpController.text.trim().length == 4 && !_isSubmitting;
-
   Future<void> _verifyAndStart() async {
     final otp = _otpController.text.trim();
     if (otp.length != 4) {
@@ -68,23 +67,17 @@ class _VerifyOtpSheetState extends ConsumerState<_VerifyOtpSheet> {
             otp: otp,
           );
 
-      if (mounted) {
-        Navigator.pop(context, true);
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('✅ OTP verified! Service has started.'),
-            backgroundColor: AppColors.success,
-          ),
-        );
-      }
+      _closeAsStarted();
     } catch (e) {
-      String message = 'Incorrect OTP. Please ask the customer to check their app.';
-      if (e is DioException && e.response?.data != null) {
-        final data = e.response!.data;
-        if (data is Map && data['message'] != null) {
-          message = data['message'].toString();
-        }
+      // The answer can get lost although the server started the job
+      if (await _hasWorkStarted()) {
+        _closeAsStarted();
+        return;
       }
+      final message = friendlyErrorMessage(
+        e,
+        fallback: 'Could not check the OTP. Please try again.',
+      );
       if (mounted) {
         setState(() {
           _isSubmitting = false;
@@ -92,6 +85,27 @@ class _VerifyOtpSheetState extends ConsumerState<_VerifyOtpSheet> {
         });
       }
     }
+  }
+
+  Future<bool> _hasWorkStarted() async {
+    try {
+      final job =
+          await ref.read(jobRepositoryProvider).getJobDetails(widget.job.id);
+      return job.isInProgress;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  void _closeAsStarted() {
+    if (!mounted) return;
+    Navigator.pop(context, true);
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('✅ OTP verified! Service has started.'),
+        backgroundColor: AppColors.success,
+      ),
+    );
   }
 
   Widget _buildDigitBox(int index) {
@@ -206,36 +220,45 @@ class _VerifyOtpSheetState extends ConsumerState<_VerifyOtpSheet> {
                     alignment: Alignment.center,
                     children: [
                       // Visual digit boxes
-                      GestureDetector(
-                        onTap: () => _focusNode.requestFocus(),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                          children: List.generate(4, _buildDigitBox),
-                        ),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                        children: List.generate(4, _buildDigitBox),
                       ),
 
-                      // Invisible real TextField to capture keyboard events
-                      Opacity(
-                        opacity: 0.0,
+                      // The real field lies over the boxes with invisible text.
+                      // It must not have opacity 0: that also hides "Paste".
+                      Positioned.fill(
                         child: Semantics(
                           identifier: 'partner_start_otp_input',
                           child: TextField(
                             key: const ValueKey('partner_start_otp_input'),
                             controller: _otpController,
-                          focusNode: _focusNode,
-                          autofocus: true,
-                          keyboardType: TextInputType.number,
-                          maxLength: 4,
-                          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                          onChanged: (val) {
-                            setState(() {
-                              _error = null;
-                            });
-                            if (val.length == 4) {
-                              _verifyAndStart();
-                            }
-                          },
-                        ),
+                            focusNode: _focusNode,
+                            autofocus: true,
+                            expands: true,
+                            maxLines: null,
+                            showCursor: false,
+                            enableInteractiveSelection: true,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(color: Colors.transparent),
+                            keyboardType: TextInputType.number,
+                            inputFormatters: [
+                              FilteringTextInputFormatter.digitsOnly,
+                              LengthLimitingTextInputFormatter(4),
+                            ],
+                            decoration: const InputDecoration(
+                              filled: false,
+                              border: InputBorder.none,
+                              enabledBorder: InputBorder.none,
+                              focusedBorder: InputBorder.none,
+                            ),
+                            onChanged: (val) {
+                              setState(() => _error = null);
+                              if (val.length == 4) {
+                                _verifyAndStart();
+                              }
+                            },
+                          ),
                         ),
                       ),
                     ],
@@ -283,7 +306,7 @@ class _VerifyOtpSheetState extends ConsumerState<_VerifyOtpSheet> {
                     automationId: 'partner_start_otp_verify_btn',
                     label: 'Verify & Start Work',
                     isLoading: _isSubmitting,
-                    onPressed: _canSubmit ? _verifyAndStart : null,
+                    onPressed: _isSubmitting ? null : _verifyAndStart,
                   ),
 
                   const SizedBox(height: AppSpacing.xs),

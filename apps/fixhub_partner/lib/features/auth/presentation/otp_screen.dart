@@ -188,7 +188,12 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
       ),
     );
 
-    return Scaffold(
+    // Going back after the login is accepted would skip the choice above
+    final isLoggedIn = ref.watch(authProvider) is AuthAuthenticated;
+
+    return PopScope(
+      canPop: !_isVerifying && !isLoggedIn,
+      child: Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
         child: SingleChildScrollView(
@@ -385,6 +390,7 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
             ],
           ),
         ),
+      ),
       ),
     );
   }

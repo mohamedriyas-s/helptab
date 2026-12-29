@@ -8,6 +8,7 @@ import '../../features/auth/data/auth_repository.dart';
 import '../../features/notifications/presentation/notification_provider.dart';
 import '../../features/jobs/presentation/job_provider.dart';
 import '../routing/app_router.dart';
+import '../storage/local_storage.dart';
 import '../../app.dart';
 
 final FlutterLocalNotificationsPlugin _localNotifications =
@@ -30,6 +31,7 @@ class FcmService {
   final Ref _ref;
   final FirebaseMessaging _messaging = FirebaseMessaging.instance;
   bool _listenersInitialized = false;
+  RemoteMessage? _launchMessage;
 
   FcmService(this._ref);
 
@@ -113,11 +115,17 @@ class FcmService {
     });
 
     // Check if app was launched from a terminated-state notification
-    final initialMessage = await FirebaseMessaging.instance.getInitialMessage();
-    if (initialMessage != null) {
-      debugPrint('FCM: App launched from notification: ${initialMessage.messageId}');
-      await Future.delayed(const Duration(milliseconds: 500));
-      _handleMessageNavigation(initialMessage);
+    // The router has no page yet, so the dashboard opens it later
+    _launchMessage = await FirebaseMessaging.instance.getInitialMessage();
+  }
+
+  /// Opens the alert that started the app. Called when the dashboard is shown,
+  /// so there is a page to go back to.
+  void openLaunchMessage() {
+    final message = _launchMessage;
+    _launchMessage = null;
+    if (message != null) {
+      _handleMessageNavigation(message);
     }
   }
 
@@ -226,6 +234,8 @@ class FcmService {
   /// Sync FCM token via the auth device registration endpoint.
   Future<void> syncToken(String token) async {
     try {
+      // Before the login the server refuses this; initialize() sends it afterwards
+      if (!await _ref.read(localStorageProvider).isLoggedIn()) return;
       final platform = Platform.isIOS ? 'IOS' : 'ANDROID';
       final ok =
           await _ref.read(authRepositoryProvider).registerDevice(token, platform);

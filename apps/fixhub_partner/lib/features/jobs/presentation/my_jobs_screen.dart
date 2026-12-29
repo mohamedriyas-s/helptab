@@ -11,6 +11,7 @@ import '../../../core/widgets/fp_card.dart';
 import '../../../core/widgets/fp_skeleton.dart';
 import '../../../core/widgets/fp_offline_banner.dart';
 import '../../../core/widgets/fp_status_chip.dart';
+import '../../profile/presentation/profile_provider.dart';
 import '../domain/job_models.dart';
 import 'job_provider.dart';
 
@@ -116,6 +117,15 @@ class _JobsList extends ConsumerWidget {
               .toList();
 
           if (activeJobs.isEmpty) {
+            final profile = ref.watch(profileProvider).value;
+            if (profile != null && !profile.isVerified) {
+              return const FpEmptyState(
+                title: 'Awaiting Admin approval',
+                subtitle:
+                    'You will receive jobs after Admin has approved your documents.',
+                icon: Icons.hourglass_top_rounded,
+              );
+            }
             return const FpEmptyState(
               title: 'No Upcoming Jobs',
               subtitle:
@@ -248,10 +258,14 @@ class _JobCard extends StatelessWidget {
               ),
               const Spacer(),
               Text(
-                '₹${job.totalAmount.toStringAsFixed(0)}',
+                job.isPendingCollection && job.amountDue > 0
+                    ? '₹${job.amountDue.toStringAsFixed(0)} due'
+                    : '₹${job.totalAmount.toStringAsFixed(0)}',
                 style: Theme.of(context).textTheme.titleSmall?.copyWith(
                   fontWeight: FontWeight.w700,
-                  color: AppColors.primary,
+                  color: job.isPendingCollection && job.amountDue > 0
+                      ? AppColors.warning
+                      : AppColors.primary,
                 ),
               ),
             ],

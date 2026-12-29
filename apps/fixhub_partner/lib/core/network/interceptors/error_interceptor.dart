@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:dio/dio.dart';
 import '../../error/failures.dart';
 
@@ -23,15 +24,24 @@ class ErrorInterceptor extends Interceptor {
         failure = const NetworkFailure(message: 'Request was cancelled');
         break;
       default:
-        failure = ServerFailure(
-          message: err.message ?? 'Something went wrong. Please try again.',
-        );
+        failure = err.error is SocketException || err.error is HttpException
+            ? const NetworkFailure(message: 'No internet connection')
+            : const ServerFailure(
+                message: 'Something went wrong. Please try again.',
+              );
         break;
     }
     handler.reject(err.copyWith(error: failure, message: failure.message));
   }
 
   Failure _mapBadResponse(DioException err) {
+    // Never show the details of a server fault to the user
+    if ((err.response?.statusCode ?? 0) >= 500) {
+      return const ServerFailure(
+        message: 'Service temporarily unavailable. Please try again later.',
+      );
+    }
+
     final data = err.response?.data;
     final rawMessage = data is Map
         ? (data['message'] ?? 'Server error')

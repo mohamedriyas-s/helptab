@@ -312,6 +312,19 @@ class Job {
       extraChargePaymentMethod == 'CASH' ||
       (finalAdditionalAmount ?? 0) <= 0;
 
+  /// Price of the service alone, without the platform fee and extra charges.
+  double get baseServicePrice =>
+      subService.basePrice ??
+      (totalAmount - platformFee - (finalAdditionalAmount ?? 0))
+          .clamp(0, double.infinity)
+          .toDouble();
+
+  /// What the customer paid when booking: service price and platform fee.
+  double get bookedAmount => baseServicePrice + platformFee;
+
+  /// The extra charge the customer still has to pay.
+  double get amountDue => isExtraChargePaid ? 0 : finalAdditionalAmount ?? 0;
+
   bool get hasRaisedExtraCharge =>
       customerConsentAt != null ||
       revisedAmount != null ||

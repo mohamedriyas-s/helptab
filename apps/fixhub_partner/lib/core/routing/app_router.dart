@@ -67,6 +67,9 @@ final routerProvider = Provider<GoRouter>((ref) {
     initialLocation: '/splash',
     debugLogDiagnostics: false,
     refreshListenable: notifier,
+    onException: (_, __, router) => router.go(
+      ref.read(authProvider) is AuthAuthenticated ? '/dashboard' : '/splash',
+    ),
     // ── Auth redirect guard ────────────────────────────────────
     redirect: (context, state) {
       final authState = ref.read(authProvider);
@@ -76,14 +79,9 @@ final routerProvider = Provider<GoRouter>((ref) {
           location == '/login' ||
           location == '/otp';
 
-      // If authenticated and on auth page, redirect to dashboard.
-      // Exclude /splash and /otp because they fetch the profile and route to /setup or /dashboard.
-      if (authState is AuthAuthenticated &&
-          isOnAuthPage &&
-          location != '/splash' &&
-          location != '/otp') {
-        return '/dashboard';
-      }
+      // The splash and code screens load the profile and open /setup or /dashboard.
+      // There is no redirect for them here: the code screen is pushed on top of
+      // /login, so a redirect from /login would skip its choice.
 
       // If unauthenticated and NOT on auth page, redirect to welcome
       if (authState is AuthUnauthenticated && !isOnAuthPage) {

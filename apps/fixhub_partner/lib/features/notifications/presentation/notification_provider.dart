@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../auth/domain/auth_state.dart';
+import '../../auth/presentation/auth_provider.dart';
 import '../data/notification_repository.dart';
 
 final notificationsProvider =
@@ -14,6 +16,10 @@ class NotificationsNotifier extends AsyncNotifier<List<AppNotification>> {
   FutureOr<List<AppNotification>> build() async {
     _repository = ref.watch(notificationRepositoryProvider);
     _syncTimer?.cancel();
+    final isLoggedIn =
+        ref.watch(authProvider.select((auth) => auth is AuthAuthenticated));
+    if (!isLoggedIn) return const [];
+
     _syncTimer = Timer.periodic(const Duration(seconds: 4), (_) {
       load(silent: true);
     });
@@ -34,6 +40,7 @@ class NotificationsNotifier extends AsyncNotifier<List<AppNotification>> {
   /// Reload notifications.
   /// If [silent] is true, avoids replacing active state with loading spinner.
   Future<void> load({bool silent = false}) async {
+    if (ref.read(authProvider) is! AuthAuthenticated) return;
     if (!silent && !state.hasValue) {
       state = const AsyncValue.loading();
     }

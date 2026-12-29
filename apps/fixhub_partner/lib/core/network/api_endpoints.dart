@@ -48,6 +48,12 @@ class ApiEndpoints {
       '/technicians/jobs/$id/finalize-amount';
   static String technicianJobVerifyCompletionOtp(String id) =>
       '/bookings/$id/verify-completion-otp';
+  static String technicianJobCollectCash(String id) =>
+      '/bookings/$id/collect-cash';
+  static String technicianJobRequestPayment(String id) =>
+      '/bookings/$id/request-payment';
+  static String technicianJobLeaveUnpaid(String id) =>
+      '/bookings/$id/depart-next-slot';
 
   // ── Technician Job Offers (broadcast eligibility) ───────────────
   static const String technicianOffers = '/technicians/offers';

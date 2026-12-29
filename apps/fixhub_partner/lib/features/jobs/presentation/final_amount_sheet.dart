@@ -78,7 +78,7 @@ class _FinalAmountSheetState extends ConsumerState<FinalAmountSheet> {
   }
 
   double get _basePrice {
-    return widget.job.subService.basePrice ?? widget.job.totalAmount;
+    return widget.job.baseServicePrice;
   }
 
   Future<void> _confirmAndFinalize(String paymentMethod) async {
@@ -255,9 +255,9 @@ class _FinalAmountSheetState extends ConsumerState<FinalAmountSheet> {
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             inputFormatters: [
               FilteringTextInputFormatter.allow(
-                RegExp(r'^\d{0,5}(\.\d{0,2})?'),
+                RegExp(r'^\d{0,7}(\.\d{0,2})?'),
               ),
-              LengthLimitingTextInputFormatter(8),
+              LengthLimitingTextInputFormatter(10),
             ],
             onChanged: (_) => setState(() {}),
             decoration: InputDecoration(

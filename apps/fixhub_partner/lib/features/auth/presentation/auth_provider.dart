@@ -132,6 +132,7 @@ class AuthNotifier extends Notifier<AuthState> {
   /// Called by AuthInterceptor when tokens are irrecoverably expired.
   /// Does NOT call the logout API (token is already invalid).
   void forceLogout() {
+    if (state is AuthUnauthenticated) return;
     _storage.clearAll();
     _resetUserSession();
     state = const AuthUnauthenticated();
@@ -150,6 +151,7 @@ class AuthNotifier extends Notifier<AuthState> {
     ref.invalidate(offersProvider);
     ref.invalidate(offerCountProvider);
     ref.invalidate(earningsProvider);
+    ref.invalidate(todayEarningsProvider);
   }
 
   /// Refresh the user profile from the server.

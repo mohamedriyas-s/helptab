@@ -834,6 +834,8 @@ class _ServiceAreasCard extends StatelessWidget {
                     areaMap?['city'] ??
                     areaMap?['name'] ??
                     a.toString();
+                // Only Admin can open an area for customers
+                final isWaiting = serviceArea?['isActive'] == false;
                 return Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 10,
@@ -854,7 +856,7 @@ class _ServiceAreasCard extends StatelessWidget {
                       ),
                       const SizedBox(width: 4),
                       Text(
-                        name as String,
+                        isWaiting ? '$name (waiting for Admin)' : '$name',
                         style: const TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w500,

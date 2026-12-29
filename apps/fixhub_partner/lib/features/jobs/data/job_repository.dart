@@ -155,6 +155,21 @@ class JobRepository {
     return Job.fromJson(_unwrapMap(response.data));
   }
 
+  /// POST /bookings/:id/collect-cash — the unpaid extra charge was received in cash
+  Future<void> collectCash(String id) async {
+    await _dio.post(ApiEndpoints.technicianJobCollectCash(id));
+  }
+
+  /// POST /bookings/:id/request-payment — asks the customer again to pay online
+  Future<void> requestPayment(String id) async {
+    await _dio.post(ApiEndpoints.technicianJobRequestPayment(id));
+  }
+
+  /// POST /bookings/:id/depart-next-slot — the technician leaves, the payment is pending
+  Future<void> leaveUnpaid(String id) async {
+    await _dio.post(ApiEndpoints.technicianJobLeaveUnpaid(id));
+  }
+
   dynamic _unwrap(dynamic data) {
     if (data is Map<String, dynamic>) {
       if (data.containsKey('data')) {

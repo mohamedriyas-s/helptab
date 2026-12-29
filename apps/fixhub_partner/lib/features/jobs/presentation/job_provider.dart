@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/job_repository.dart';
 import '../domain/job_models.dart';
+import '../../earnings/presentation/earnings_provider.dart';
 
 // ── Current active job ───────────────────────────────────────────
 final currentJobProvider = FutureProvider<Job?>((ref) async {
@@ -33,7 +34,9 @@ final jobHistoryProvider = FutureProvider<PaginatedJobs>((ref) async {
 });
 
 // ── Job details ──────────────────────────────────────────────────
-final jobDetailsProvider = FutureProvider.family<Job, String>((ref, id) async {
+// autoDispose: load the job again each time it is opened
+final jobDetailsProvider =
+    FutureProvider.autoDispose.family<Job, String>((ref, id) async {
   return ref.read(jobRepositoryProvider).getJobDetails(id);
 });
 
@@ -123,6 +126,9 @@ class ActiveJobNotifier extends AsyncNotifier<Job?> {
       _invalidateRelatedProviders();
       return job;
     });
+    if (state.hasError) {
+      throw state.error!;
+    }
     return state.value;
   }
 
@@ -179,11 +185,38 @@ class ActiveJobNotifier extends AsyncNotifier<Job?> {
     return state.value;
   }
 
+  Future<void> collectCash(String id) => _pendingPaymentAction(
+        id,
+        () => _repository.collectCash(id),
+      );
+
+  Future<void> leaveUnpaid(String id) => _pendingPaymentAction(
+        id,
+        () => _repository.leaveUnpaid(id),
+      );
+
+  Future<void> requestPayment(String id) => _repository.requestPayment(id);
+
+  Future<void> _pendingPaymentAction(
+    String id,
+    Future<void> Function() action,
+  ) async {
+    try {
+      await action();
+    } finally {
+      // Also after an error: the customer may have paid in the meantime
+      ref.invalidate(jobDetailsProvider(id));
+      ref.invalidateSelf();
+      _invalidateRelatedProviders();
+    }
+  }
+
   /// Invalidate all list providers that might show stale data after a status change.
   void _invalidateRelatedProviders() {
     ref.invalidate(currentJobProvider);
     ref.invalidate(upcomingJobsProvider);
     ref.invalidate(jobHistoryProvider);
+    ref.invalidate(todayEarningsProvider);
     // myJobsProvider is family-based; invalidate common status filters
     ref.invalidate(myJobsProvider(null));
     ref.invalidate(myJobsProvider('ASSIGNED'));
