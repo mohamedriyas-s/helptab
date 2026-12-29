@@ -1,6 +1,6 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
-import { BookingStatus, Role } from '@prisma/client';
+import { BookingStatus, Role, VerificationStatus } from '@prisma/client';
 
 import { BookingLifecycleService } from '../../booking/services/booking-lifecycle.service';
 import { TechnicianJobRepository } from '../repositories/technician-job.repository';
@@ -26,7 +26,11 @@ describe('TechnicianJobService', () => {
     technicianId,
     status: BookingStatus.ASSIGNED,
     customer: { userId: 'customer-user-uuid' },
-    technician: { id: technicianId, userId: user.userId },
+    technician: {
+      id: technicianId,
+      userId: user.userId,
+      verificationStatus: VerificationStatus.VERIFIED,
+    },
     subService: { name: 'Fan Repair', category: { name: 'Electrical' } },
     address: { city: 'Chennai' },
   };
@@ -88,6 +92,16 @@ describe('TechnicianJobService', () => {
         expect.objectContaining({ status: BookingStatus.ACCEPTED }),
       );
       expect(result.booking.status).toBe(BookingStatus.ACCEPTED);
+    });
+
+    it('refuses a technician who is not approved yet', async () => {
+      jobRepository.findJobForAction.mockResolvedValue({
+        ...assignedJob,
+        technician: { ...assignedJob.technician, verificationStatus: VerificationStatus.PENDING },
+      } as any);
+
+      await expect(service.acceptJob(user, bookingId)).rejects.toThrow('approved by Admin');
+      expect(lifecycleService.transition).not.toHaveBeenCalled();
     });
 
     it('rejects accepting a non-ASSIGNED job', async () => {

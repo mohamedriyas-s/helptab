@@ -104,8 +104,8 @@ export class PaymentController {
   @Get(':paymentId/invoice')
   @ApiOperation({ summary: 'Get payment invoice data' })
   @ApiParam({ name: 'paymentId', description: 'Payment id' })
-  async invoice(@Param('paymentId') paymentId: string) {
-    return this.paymentService.getInvoice(paymentId);
+  async invoice(@Param('paymentId') paymentId: string, @CurrentUser() user: AuthenticatedUser) {
+    return this.paymentService.getInvoice(paymentId, user);
   }
 
   @ApiBearerAuth()

@@ -4,10 +4,13 @@ import {
   PaymentMethod,
   PaymentStatus,
   PaymentTransactionType,
+  PaymentType,
   Prisma,
 } from '@prisma/client';
 
 import { PrismaService } from '../../../common/database/prisma.service';
+import { encryptOtp, otpExpiresAt } from '../../booking/utils/booking-otp.util';
+import { withPayments } from '../../booking/utils/booking-rules.util';
 import { PaymentHistoryQueryDto } from '../dto';
 
 type PrismaTx = Prisma.TransactionClient;
@@ -16,19 +19,21 @@ type PrismaTx = Prisma.TransactionClient;
 export class PaymentRepository {
   constructor(private readonly prisma: PrismaService) {}
 
-  findBookingForPayment(bookingId: string) {
-    return this.prisma.booking.findUnique({
+  async findBookingForPayment(bookingId: string) {
+    const booking = await this.prisma.booking.findUnique({
       where: { id: bookingId },
       include: {
         customer: true,
-        payment: true,
+        technician: true,
+        payments: true,
       },
     });
+    return booking && withPayments(booking);
   }
 
   findPaymentByBookingId(bookingId: string) {
     return this.prisma.payment.findUnique({
-      where: { bookingId },
+      where: { bookingId_type: { bookingId, type: PaymentType.BOOKING } },
       include: { booking: true, transactions: { orderBy: { createdAt: 'desc' } } },
     });
   }
@@ -54,39 +59,58 @@ export class PaymentRepository {
     });
   }
 
-  async recordExtraChargePayment(
-    bookingId: string,
-    params: {
-      razorpayOrderId: string;
-      razorpayPaymentId: string;
-      razorpaySignature: string;
-      amount: number;
-    },
-  ) {
-    return this.prisma.$transaction(async (tx) => {
-      const booking = await tx.booking.update({
-        where: { id: bookingId },
-        data: {
-          extraChargePaidAt: new Date(),
-          extraChargePaymentMethod: 'ONLINE',
+  /** Everything the invoice shows: customer, service and both payments of the booking. */
+  findPaymentForInvoice(paymentId: string) {
+    return this.prisma.payment.findUnique({
+      where: { id: paymentId },
+      include: {
+        booking: {
+          include: {
+            customer: { include: { user: { select: { id: true, name: true } } } },
+            subService: { select: { name: true } },
+            address: true,
+            payments: { orderBy: { createdAt: 'asc' } },
+          },
         },
-        include: {
-          customer: true,
-          technician: true,
-        },
-      });
-
-      await tx.bookingTimeline.create({
-        data: {
-          bookingId,
-          changedByUserId: booking.customerId,
-          status: booking.status,
-          note: `Additional charge of ₹${params.amount.toFixed(0)} paid via Razorpay (${params.razorpayPaymentId}). Completion OTP unlocked.`,
-        },
-      });
-
-      return booking;
+        transactions: { orderBy: { createdAt: 'desc' } },
+      },
     });
+  }
+
+  /**
+   * Marks the extra charge as paid online and creates a new completion code.
+   * Returns false when it was already paid (for example in cash).
+   */
+  async markExtraChargePaidOnline(
+    tx: PrismaTx,
+    bookingId: string,
+    params: { amount: number; razorpayPaymentId: string; completionOtp: string },
+  ) {
+    const booking = await tx.booking.findUniqueOrThrow({
+      where: { id: bookingId },
+      select: { scheduledDate: true, status: true, customer: { select: { userId: true } } },
+    });
+    const { count } = await tx.booking.updateMany({
+      where: { id: bookingId, extraChargePaidAt: null },
+      data: {
+        extraChargePaidAt: new Date(),
+        extraChargePaymentMethod: 'ONLINE',
+        completionOtp: encryptOtp(params.completionOtp),
+        completionOtpExpiresAt: otpExpiresAt(booking.scheduledDate),
+        completionOtpAttempts: 0,
+      },
+    });
+    if (count === 0) return false;
+
+    await tx.bookingTimeline.create({
+      data: {
+        bookingId,
+        changedByUserId: booking.customer.userId,
+        status: booking.status,
+        note: `Additional charge of ₹${params.amount.toFixed(0)} paid via Razorpay (${params.razorpayPaymentId}). Completion OTP unlocked.`,
+      },
+    });
+    return true;
   }
 
   upsertOrder(
@@ -96,12 +120,15 @@ export class PaymentRepository {
       amount: number;
       currency: string;
       razorpayOrderId: string;
+      type?: PaymentType;
     },
   ) {
+    const type = params.type ?? PaymentType.BOOKING;
     return tx.payment.upsert({
-      where: { bookingId: params.bookingId },
+      where: { bookingId_type: { bookingId: params.bookingId, type } },
       create: {
         bookingId: params.bookingId,
+        type,
         amount: params.amount,
         currency: params.currency,
         razorpayOrderId: params.razorpayOrderId,
@@ -159,12 +186,25 @@ export class PaymentRepository {
     });
   }
 
-  updateBookingStatus(tx: PrismaTx, bookingId: string, status: BookingStatus, startOtp?: string) {
+  async updateBookingStatus(
+    tx: PrismaTx,
+    bookingId: string,
+    status: BookingStatus,
+    startOtp?: string,
+  ) {
+    const { scheduledDate } = await tx.booking.findUniqueOrThrow({
+      where: { id: bookingId },
+      select: { scheduledDate: true },
+    });
+
     return tx.booking.update({
       where: { id: bookingId },
       data: {
         status,
-        ...(startOtp ? { startOtp } : {}),
+        ...(startOtp && {
+          startOtp: encryptOtp(startOtp),
+          startOtpExpiresAt: otpExpiresAt(scheduledDate),
+        }),
       },
     });
   }

@@ -85,6 +85,7 @@ describe('BookingDispatchService', () => {
       bookingTimeline: {
         create: jest.fn(),
       },
+      $executeRaw: jest.fn(),
       $transaction: jest.fn(async (cb) => cb(prisma)),
     };
 
@@ -113,6 +114,32 @@ describe('BookingDispatchService', () => {
   });
 
   describe('dispatch', () => {
+    it('does not choose a technician whose other job overlaps the slot', async () => {
+      const slotBooking = { ...mockBooking, scheduledSlot: '10:00-12:00' };
+      prisma.booking.findUnique.mockResolvedValue(slotBooking);
+      prisma.technician.findMany.mockResolvedValue([
+        { ...mockTech1, bookings: [{ scheduledSlot: '11:00-13:00' }] },
+        { ...mockTech2, bookings: [{ scheduledSlot: '12:00-14:00' }] },
+      ]);
+
+      await service.dispatch('booking-uuid-1');
+
+      expect(prisma.booking.update).toHaveBeenCalledWith(
+        expect.objectContaining({ data: expect.objectContaining({ technicianId: 'tech-2' }) }),
+      );
+    });
+
+    it('does nothing when the booking was assigned while it waited', async () => {
+      prisma.booking.findUnique
+        .mockResolvedValueOnce(mockBooking)
+        .mockResolvedValue({ ...mockBooking, technicianId: 'tech-2' });
+
+      await service.dispatch('booking-uuid-1');
+
+      expect(prisma.booking.update).not.toHaveBeenCalled();
+      expect(notificationService.sendPushNotification).not.toHaveBeenCalled();
+    });
+
     it('should skip dispatch if booking not found', async () => {
       prisma.booking.findUnique.mockResolvedValue(null);
 

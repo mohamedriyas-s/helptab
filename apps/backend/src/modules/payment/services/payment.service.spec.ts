@@ -6,7 +6,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
-import { BookingStatus, PaymentMethod, PaymentStatus } from '@prisma/client';
+import { BookingStatus, PaymentMethod, PaymentStatus, PaymentType, Role } from '@prisma/client';
 
 import { QUEUE_NAMES } from '../../../common/queue/queue.constants';
 import { RedisService } from '../../../common/redis/redis.service';
@@ -32,6 +32,7 @@ describe('PaymentService', () => {
     customer: { userId: 'customer-user-uuid-1' },
     payment: null,
   };
+  const owner = { userId: booking.customer.userId, phone: '+919876543210', role: Role.CUSTOMER };
   const payment = {
     id: 'payment-uuid-1',
     bookingId: booking.id,
@@ -42,6 +43,23 @@ describe('PaymentService', () => {
     status: PaymentStatus.PENDING,
     booking,
     transactions: [],
+  };
+
+  const invoicePayment = {
+    ...payment,
+    type: PaymentType.BOOKING,
+    razorpayPaymentId: 'pay_123',
+    booking: {
+      ...booking,
+      platformFee: 49,
+      finalAdditionalAmount: 200,
+      extraChargePaidAt: null,
+      priceRevisionDescription: 'New capacitor',
+      customer: { userId: booking.customer.userId, user: { name: 'Asha' } },
+      subService: { name: 'Fan Repair' },
+      address: { line1: '1 Main St', city: 'Chennai', state: 'Tamil Nadu', pincode: '600099' },
+      payments: [{ ...payment, type: PaymentType.BOOKING, paidAt: new Date() }],
+    },
   };
 
   beforeEach(async () => {
@@ -56,6 +74,8 @@ describe('PaymentService', () => {
             findBookingForPayment: jest.fn(),
             findPaymentByOrderId: jest.fn(),
             findPaymentById: jest.fn(),
+            findPaymentForInvoice: jest.fn(),
+            markExtraChargePaidOnline: jest.fn(),
             findPaymentByRazorpayPaymentId: jest.fn(),
             findTransactionByEventId: jest.fn(),
             upsertOrder: jest.fn(),
@@ -320,22 +340,161 @@ describe('PaymentService', () => {
   });
 
   it('returns invoice data', async () => {
-    repository.findPaymentById.mockResolvedValue({
-      ...payment,
-      razorpayPaymentId: 'pay_123',
-    } as any);
+    repository.findPaymentForInvoice.mockResolvedValue(invoicePayment as any);
     gateway.fetchInvoicesByPayment.mockResolvedValue({ items: [{ id: 'inv_123' }] });
 
-    const result = await service.getInvoice(payment.id);
+    const result = await service.getInvoice(payment.id, owner);
 
     expect(result.invoiceNumber).toContain('INV-');
     expect(result.gatewayInvoices).toEqual({ items: [{ id: 'inv_123' }] });
+    expect(result.items).toEqual([
+      { label: 'Base price', amount: 450 },
+      { label: 'Platform fee', amount: 49 },
+      { label: 'Additional charge', description: 'New capacitor', amount: 200 },
+    ]);
+    expect(result).toMatchObject({ total: 699, amountPaid: 499, amountDue: 200 });
+  });
+
+  it('does not show the invoice to another customer', async () => {
+    repository.findPaymentForInvoice.mockResolvedValue(invoicePayment as any);
+
+    await expect(
+      service.getInvoice(payment.id, { ...owner, userId: 'someone-else' }),
+    ).rejects.toThrow(NotFoundException);
+  });
+
+  describe('extra charge', () => {
+    const extraPayment = {
+      ...payment,
+      id: 'payment-uuid-2',
+      type: PaymentType.ADDITIONAL,
+      razorpayOrderId: 'order_extra',
+      amount: 200,
+    };
+    const owingBooking = {
+      ...booking,
+      status: BookingStatus.AWAITING_COMPLETION_VERIFICATION,
+      finalAdditionalAmount: 200,
+      extraChargePaidAt: null,
+      technician: { userId: 'tech-user' },
+      additionalPayment: null,
+    };
+    const dto = {
+      bookingId: booking.id,
+      razorpayOrderId: 'order_extra',
+      razorpayPaymentId: 'pay_extra',
+      razorpaySignature: 'sig',
+    };
+
+    beforeEach(() => {
+      gateway.verifyCheckoutSignature.mockReturnValue(true);
+      gateway.fetchPayment.mockResolvedValue({
+        id: 'pay_extra',
+        amount: 20000,
+        status: 'captured',
+      });
+      repository.findBookingForPayment.mockResolvedValue(owingBooking as any);
+      repository.findPaymentByOrderId.mockResolvedValue(extraPayment as any);
+      repository.markExtraChargePaidOnline.mockResolvedValue(true);
+    });
+
+    it('stores the order as an additional payment', async () => {
+      gateway.createOrder.mockResolvedValue({ id: 'order_extra' } as any);
+      repository.upsertOrder.mockResolvedValue(extraPayment as any);
+
+      await service.createExtraChargeOrder(booking.id, owner.userId);
+
+      expect(repository.upsertOrder).toHaveBeenCalledWith(
+        {},
+        expect.objectContaining({ type: PaymentType.ADDITIONAL, amount: 200 }),
+      );
+    });
+
+    it('uses the waiting order again', async () => {
+      repository.findBookingForPayment.mockResolvedValue({
+        ...owingBooking,
+        additionalPayment: extraPayment,
+      } as any);
+
+      const result = await service.createExtraChargeOrder(booking.id, owner.userId);
+
+      expect(result.orderId).toBe('order_extra');
+      expect(gateway.createOrder).not.toHaveBeenCalled();
+    });
+
+    it('refuses an order when the charge is already paid', async () => {
+      repository.findBookingForPayment.mockResolvedValue({
+        ...owingBooking,
+        extraChargePaidAt: new Date(),
+      } as any);
+
+      await expect(service.createExtraChargeOrder(booking.id, owner.userId)).rejects.toThrow(
+        BadRequestException,
+      );
+    });
+
+    it('records the payment without changing the booking status', async () => {
+      await service.verifyExtraChargePayment(owner.userId, dto);
+
+      expect(repository.markCaptured).toHaveBeenCalledWith(
+        {},
+        extraPayment.id,
+        expect.objectContaining({ razorpayPaymentId: 'pay_extra' }),
+      );
+      expect(repository.updateBookingStatus).not.toHaveBeenCalled();
+    });
+
+    it('refuses the order of another booking or a wrong amount', async () => {
+      repository.findPaymentByOrderId.mockResolvedValue({
+        ...extraPayment,
+        bookingId: 'another-booking',
+      } as any);
+      await expect(service.verifyExtraChargePayment(owner.userId, dto)).rejects.toThrow(
+        NotFoundException,
+      );
+
+      repository.findPaymentByOrderId.mockResolvedValue(extraPayment as any);
+      gateway.fetchPayment.mockResolvedValue({ id: 'pay_extra', amount: 100, status: 'captured' });
+      await expect(service.verifyExtraChargePayment(owner.userId, dto)).rejects.toThrow(
+        BadRequestException,
+      );
+      expect(repository.markCaptured).not.toHaveBeenCalled();
+    });
+
+    it('keeps the booking when an extra charge payment fails', async () => {
+      await service.processWebhook({
+        id: 'evt_f',
+        event: 'payment.failed',
+        payload: { payment: { entity: { order_id: 'order_extra', id: 'pay_x' } } },
+      });
+
+      expect(repository.markFailed).toHaveBeenCalled();
+      expect(repository.updateBookingStatus).not.toHaveBeenCalled();
+    });
+  });
+
+  it('does not restart a booking when a late webhook arrives', async () => {
+    repository.findPaymentByOrderId.mockResolvedValue({
+      ...payment,
+      status: PaymentStatus.CAPTURED,
+      razorpayPaymentId: 'pay_123',
+    } as any);
+    const event = (name: string) => ({
+      id: `evt_${name}`,
+      event: name,
+      payload: { payment: { entity: { order_id: 'order_123', id: 'pay_123' } } },
+    });
+
+    await service.processWebhook(event('payment.captured'));
+    await service.processWebhook(event('payment.failed'));
+
+    expect(repository.updateBookingStatus).not.toHaveBeenCalled();
   });
 
   it('throws when invoice payment is missing', async () => {
-    repository.findPaymentById.mockResolvedValue(null);
+    repository.findPaymentForInvoice.mockResolvedValue(null);
 
-    await expect(service.getInvoice('missing')).rejects.toThrow(NotFoundException);
+    await expect(service.getInvoice('missing', owner)).rejects.toThrow(NotFoundException);
   });
 
   it('delegates payment history to repository', async () => {

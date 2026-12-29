@@ -82,8 +82,8 @@ export class ServiceAreaRepository {
           select: { technicians: true },
         },
         subServiceAreas: {
-          include: { subService: true }
-        }
+          include: { subService: true },
+        },
       },
     });
   }
@@ -135,11 +135,13 @@ export class ServiceAreaRepository {
         city: dto.city,
         state: dto.state,
         isActive: dto.isActive ?? true,
-        ...(dto.subServiceIds && dto.subServiceIds.length > 0 ? {
-          subServiceAreas: {
-            create: dto.subServiceIds.map(id => ({ subServiceId: id }))
-          }
-        } : {})
+        ...(dto.subServiceIds && dto.subServiceIds.length > 0
+          ? {
+              subServiceAreas: {
+                create: dto.subServiceIds.map((id) => ({ subServiceId: id })),
+              },
+            }
+          : {}),
       },
     });
   }
@@ -153,12 +155,14 @@ export class ServiceAreaRepository {
         ...(dto.city !== undefined && { city: dto.city }),
         ...(dto.state !== undefined && { state: dto.state }),
         ...(dto.isActive !== undefined && { isActive: dto.isActive }),
-        ...(dto.subServiceIds !== undefined ? {
-          subServiceAreas: {
-            deleteMany: {},
-            create: dto.subServiceIds.map(subServiceId => ({ subServiceId }))
-          }
-        } : {})
+        ...(dto.subServiceIds !== undefined
+          ? {
+              subServiceAreas: {
+                deleteMany: {},
+                create: dto.subServiceIds.map((subServiceId) => ({ subServiceId })),
+              },
+            }
+          : {}),
       },
     });
   }
@@ -187,6 +191,16 @@ export class ServiceAreaRepository {
           },
         },
       },
+    });
+  }
+
+  /** An open request of the same person for the same pincode. */
+  async findPendingCoverageRequest({ pincode, email, phone }: RequestCoverageDto) {
+    const samePerson = [...(email ? [{ email }] : []), ...(phone ? [{ phone }] : [])];
+    if (samePerson.length === 0) return null;
+
+    return this.prisma.serviceAreaRequest.findFirst({
+      where: { pincode, status: 'PENDING', OR: samePerson },
     });
   }
 
@@ -236,8 +250,15 @@ export class ServiceAreaRepository {
   }
 
   private sortField(sortBy?: string) {
-    const allowed = new Set(['name', 'pincode', 'city', 'state', 'isActive', 'createdAt', 'updatedAt']);
+    const allowed = new Set([
+      'name',
+      'pincode',
+      'city',
+      'state',
+      'isActive',
+      'createdAt',
+      'updatedAt',
+    ]);
     return allowed.has(sortBy ?? '') ? sortBy! : 'name';
   }
 }
-

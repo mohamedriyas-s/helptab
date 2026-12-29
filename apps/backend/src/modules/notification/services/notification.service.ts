@@ -149,7 +149,7 @@ export class NotificationService {
         ? ((notification.data as Record<string, unknown>).payload as
             Record<string, unknown> | undefined)
         : undefined;
-    const result =
+    const deliver = async () =>
       channel === NotificationChannel.PUSH
         ? await this.pushChannel.send({
             tokens: profile.deviceTokens.map((token) => token.token),
@@ -167,6 +167,19 @@ export class NotificationService {
               subject: notification.title,
               body: notification.body,
             });
+
+    let result: Awaited<ReturnType<typeof deliver>>;
+    try {
+      result = await deliver();
+    } catch (err: unknown) {
+      await this.notificationRepository.appendDeliveryLog(notification.id, {
+        channel,
+        status: 'FAILED',
+        error: (err as Error)?.message ?? String(err),
+        attemptedAt: new Date().toISOString(),
+      });
+      throw err; // The queue tries again
+    }
 
     await this.notificationRepository.appendDeliveryLog(notification.id, {
       channel,
@@ -240,17 +253,12 @@ export class NotificationService {
   }
 
   private async enqueueChannel(channel: NotificationChannel, data: { notificationId: string }) {
-    if (channel === NotificationChannel.PUSH) {
-      // Direct immediate execution for zero queue latency
-      this.processChannel(NotificationChannel.PUSH, data.notificationId).catch((err) => {
-        this.logger.error(
-          `Immediate push dispatch failed for ${data.notificationId}: ${err.message}`,
-        );
-      });
-      return;
-    }
-
-    const queue = channel === NotificationChannel.SMS ? this.smsQueue : this.emailQueue;
+    // All channels use a queue, so a message that fails is tried again
+    const queue = {
+      [NotificationChannel.PUSH]: this.notificationQueue,
+      [NotificationChannel.SMS]: this.smsQueue,
+      [NotificationChannel.EMAIL]: this.emailQueue,
+    }[channel];
 
     await queue.add(
       channel.toLowerCase(),

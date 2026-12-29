@@ -6,7 +6,7 @@ import { PaginationDto } from '../../../common/dto/pagination.dto';
 import { JobQueryDto } from '../dto';
 
 /** Active job statuses — technician has been assigned or accepted and is working */
-const ACTIVE_JOB_STATUSES = [
+const ACTIVE_JOB_STATUSES: BookingStatus[] = [
   BookingStatus.ASSIGNED,
   BookingStatus.ACCEPTED,
   BookingStatus.EN_ROUTE,
@@ -66,14 +66,20 @@ export class TechnicianJobRepository {
   }
 
   async findCurrentJob(technicianId: string) {
-    return this.prisma.booking.findFirst({
-      where: {
-        technicianId,
-        status: { in: ACTIVE_JOB_STATUSES },
-      },
-      orderBy: { updatedAt: 'desc' },
-      include: this.jobDetailInclude(),
-    });
+    const findLatest = (statuses: BookingStatus[]) =>
+      this.prisma.booking.findFirst({
+        where: { technicianId, status: { in: statuses } },
+        orderBy: { updatedAt: 'desc' },
+        include: this.jobDetailInclude(),
+      });
+
+    // A job that only waits for its payment must not hide the job the technician works on
+    const workStatuses = ACTIVE_JOB_STATUSES.filter(
+      (status) => status !== BookingStatus.PENDING_COLLECTION,
+    );
+    return (
+      (await findLatest(workStatuses)) ?? (await findLatest([BookingStatus.PENDING_COLLECTION]))
+    );
   }
 
   async findJobById(bookingId: string) {
@@ -175,7 +181,7 @@ export class TechnicianJobRepository {
       subService: { include: { category: true } },
       address: true,
       timeline: { orderBy: { createdAt: 'desc' } },
-      media: true,
+      media: { orderBy: { createdAt: 'asc' } },
       review: true,
     };
   }

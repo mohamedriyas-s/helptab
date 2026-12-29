@@ -6,7 +6,7 @@ import {
   NotFoundException,
   Optional,
 } from '@nestjs/common';
-import { BookingStatus } from '@prisma/client';
+import { BookingStatus, VerificationStatus } from '@prisma/client';
 
 import { AuthenticatedUser } from '../../../common/interfaces/auth.interface';
 import {
@@ -81,6 +81,13 @@ export class TechnicianJobService {
       throw new BadRequestException({
         message: `Job must be in ASSIGNED status to accept, current status: ${job.status}`,
         errorCode: ErrorCodes.BOOKING_INVALID_STATUS,
+      });
+    }
+
+    if (job.technician?.verificationStatus !== VerificationStatus.VERIFIED) {
+      throw new ForbiddenException({
+        message: 'Your account must be approved by Admin before you can accept jobs',
+        errorCode: ErrorCodes.AUTH_FORBIDDEN,
       });
     }
 

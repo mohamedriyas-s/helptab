@@ -48,6 +48,7 @@ export class BookingMediaRepository {
         s3Key,
         url: dto.url!,
         type: dto.type ?? 'IMAGE',
+        durationSeconds: dto.durationSeconds,
         uploadPhase: dto.uploadPhase ?? 'BEFORE_SERVICE',
       },
     });

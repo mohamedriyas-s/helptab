@@ -1,6 +1,6 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { BookingStatus } from '@prisma/client';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import { IsBoolean, IsDateString, IsEnum, IsOptional, IsUUID, Matches } from 'class-validator';
 
 import { PaginationDto } from '../../../common/dto/pagination.dto';
@@ -10,6 +10,12 @@ export class BookingQueryDto extends PaginationDto {
   @IsOptional()
   @IsEnum(BookingStatus)
   status?: BookingStatus;
+
+  @ApiPropertyOptional({ description: 'Only bookings that are not finished yet' })
+  @IsOptional()
+  @Transform(({ value }) => value === true || value === 'true')
+  @IsBoolean()
+  activeOnly?: boolean;
 
   @ApiPropertyOptional({ example: '2026-07-01' })
   @IsOptional()

@@ -13,6 +13,7 @@ import { GlobalExceptionFilter } from './common/filters/global-exception.filter'
 import { AppThrottlerGuard } from './common/guards/app-throttler.guard';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { RolesGuard } from './common/guards/roles.guard';
+import { BookingOtpInterceptor } from './common/interceptors/booking-otp.interceptor';
 import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
 import { ResponseInterceptor } from './common/interceptors/response.interceptor';
 import { QueueModule } from './common/queue/queue.module';
@@ -76,6 +77,9 @@ import { UsersModule } from './modules/users/users.module';
 
     // Global response wrapper
     { provide: APP_INTERCEPTOR, useClass: ResponseInterceptor },
+
+    // Only customers see the start and completion codes
+    { provide: APP_INTERCEPTOR, useClass: BookingOtpInterceptor },
 
     // Global request logging
     { provide: APP_INTERCEPTOR, useClass: LoggingInterceptor },

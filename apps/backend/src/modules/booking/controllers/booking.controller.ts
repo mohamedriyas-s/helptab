@@ -296,17 +296,25 @@ export class BookingController {
     return this.bookingService.finalizeAmount(user, id, dto);
   }
 
-  @Post(':id/pay-extra-charge')
-  @ApiOperation({
-    summary: 'Customer pays additional charge online, unlocking Completion OTP',
-  })
+  @Post(':id/collect-cash')
+  @ApiOperation({ summary: 'Technician received the unpaid extra charge in cash' })
   @ApiParam({ name: 'id', description: 'Booking id' })
-  @ApiResponse({
-    status: 201,
-    description: 'Extra charge payment recorded and Completion OTP unlocked',
-  })
-  async payExtraCharge(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string) {
-    return this.bookingService.payExtraCharge(user, id);
+  async collectCash(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string) {
+    return this.bookingService.collectCash(user, id);
+  }
+
+  @Post(':id/request-payment')
+  @ApiOperation({ summary: 'Technician asks the customer again to pay the extra charge online' })
+  @ApiParam({ name: 'id', description: 'Booking id' })
+  async requestExtraPayment(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string) {
+    return this.bookingService.requestExtraPayment(user, id);
+  }
+
+  @Post(':id/renew-otp')
+  @ApiOperation({ summary: 'Customer gets a new start or completion code' })
+  @ApiParam({ name: 'id', description: 'Booking id' })
+  async renewOtp(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string) {
+    return this.bookingService.renewOtp(user, id);
   }
 
   @Post(':id/depart-next-slot')

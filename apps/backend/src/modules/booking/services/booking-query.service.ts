@@ -1,10 +1,11 @@
 import { ErrorCodes } from '@fixhub/shared';
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { BookingStatus, Role } from '@prisma/client';
+import { Role } from '@prisma/client';
 
 import { AuthenticatedUser } from '../../../common/interfaces/auth.interface';
 import { BookingQueryDto } from '../dto';
 import { BookingQueryScope, BookingRepository } from '../repositories/booking.repository';
+import { extraChargeOwed } from '../utils/booking-rules.util';
 import { BookingQueryCacheService } from './booking-query-cache.service';
 
 @Injectable()
@@ -16,21 +17,9 @@ export class BookingQueryService {
 
   async listForActor(actor: AuthenticatedUser, query: BookingQueryDto) {
     const scope = this.scopeForActor(actor);
-    const result = await this.cached(
-      `list:${actor.role}:${actor.userId}:${this.queryKey(query)}`,
-      () => this.bookingRepository.listBookings(query, scope),
+    return this.cached(`list:${actor.role}:${actor.userId}:${this.queryKey(query)}`, () =>
+      this.bookingRepository.listBookings(query, scope),
     );
-
-    if (actor.role === Role.TECHNICIAN && result && Array.isArray((result as any).data)) {
-      return {
-        ...result,
-        data: (result as any).data.map(
-          ({ startOtp: _startOtp, startOtpAttempts: _startOtpAttempts, ...rest }: any) => rest,
-        ),
-      };
-    }
-
-    return result;
   }
 
   async listHistoryForActor(actor: AuthenticatedUser, query: BookingQueryDto) {
@@ -77,20 +66,9 @@ export class BookingQueryService {
       return sanitized;
     }
 
-    if (actor.role === Role.CUSTOMER && booking) {
-      const b = booking as any;
-      const isOnlineUnpaid =
-        b.status === BookingStatus.AWAITING_COMPLETION_VERIFICATION &&
-        b.extraChargePaymentMethod === 'ONLINE' &&
-        Number(b.finalAdditionalAmount || 0) > 0 &&
-        !b.extraChargePaidAt;
-
-      if (isOnlineUnpaid) {
-        return {
-          ...b,
-          completionOtp: null, // Gated until customer completes payment!
-        };
-      }
+    if (actor.role === Role.CUSTOMER && extraChargeOwed(booking) > 0) {
+      // Gated until the extra charge is paid
+      return { ...booking, completionOtp: null };
     }
 
     return booking;

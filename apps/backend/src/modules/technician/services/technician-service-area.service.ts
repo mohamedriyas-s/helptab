@@ -1,7 +1,11 @@
 import { ErrorCodes } from '@fixhub/shared';
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, Optional } from '@nestjs/common';
 
 import { PrismaService } from '../../../common/database/prisma.service';
+import {
+  AdminNotificationService,
+  AdminNotifType,
+} from '../../admin/services/admin-notification.service';
 import { UpdateServiceAreasDto } from '../dto';
 import { TechnicianServiceAreaRepository } from '../repositories/technician-service-area.repository';
 import { TechnicianService } from './technician.service';
@@ -12,6 +16,7 @@ export class TechnicianServiceAreaService {
     private readonly technicianService: TechnicianService,
     private readonly serviceAreaRepository: TechnicianServiceAreaRepository,
     private readonly prisma: PrismaService,
+    @Optional() private readonly adminNotifService?: AdminNotificationService,
   ) {}
 
   async listServiceAreas(userId: string) {
@@ -23,8 +28,12 @@ export class TechnicianServiceAreaService {
     const technicianId = await this.technicianService.resolveTechnicianId(userId);
 
     const finalServiceAreaIds = new Set<string>(dto.serviceAreaIds || []);
+    const linkedAreas = await this.serviceAreaRepository.findByTechnicianId(technicianId);
+    const linkedIds = new Set(linkedAreas.map((link) => link.serviceAreaId));
+    const closedAreas = new Map<string, string>(); // id → "name (pincode)"
 
-    // Create or find/reactivate custom areas based on pincode
+    // Find or create custom areas by pincode. Only Admin can open an area for customers:
+    // a closed or new area is saved for the technician and stays closed until then.
     if (dto.customAreas && dto.customAreas.length > 0) {
       for (const customArea of dto.customAreas) {
         const name = customArea.name.trim();
@@ -42,18 +51,12 @@ export class TechnicianServiceAreaService {
               pincode,
               city: name,
               state: 'Tamil Nadu',
-              isActive: true,
+              isActive: false,
             },
           });
-        } else if (!area.isActive || area.deletedAt !== null) {
-          area = await this.prisma.serviceArea.update({
-            where: { id: area.id },
-            data: {
-              isActive: true,
-              deletedAt: null,
-              ...(area.state === 'Unknown' && { state: 'Tamil Nadu' }),
-            },
-          });
+        }
+        if (!area.isActive) {
+          closedAreas.set(area.id, `${area.name} (${pincode})`);
         }
         finalServiceAreaIds.add(area.id);
       }
@@ -61,12 +64,12 @@ export class TechnicianServiceAreaService {
 
     const idsArray = Array.from(finalServiceAreaIds);
 
-    // Validate all service areas exist and are active
+    // Validate all service areas: open, already chosen before, or requested just now
     const validAreas = await this.prisma.serviceArea.findMany({
       where: {
         id: { in: idsArray },
-        isActive: true,
         deletedAt: null,
+        OR: [{ isActive: true }, { id: { in: [...linkedIds, ...closedAreas.keys()] } }],
       },
       select: { id: true },
     });
@@ -81,6 +84,18 @@ export class TechnicianServiceAreaService {
       });
     }
 
-    return this.serviceAreaRepository.sync(technicianId, idsArray);
+    const saved = await this.serviceAreaRepository.sync(technicianId, idsArray);
+
+    const newRequests = [...closedAreas].filter(([id]) => !linkedIds.has(id));
+    if (newRequests.length > 0) {
+      await this.adminNotifService?.createAndBroadcast(
+        AdminNotifType.SERVICE_AREA_REQUEST,
+        '📍 Technician Wants To Work In A Closed Area',
+        `A technician chose: ${newRequests.map(([, label]) => label).join(', ')}. Open the area in Service Areas to start taking bookings there.`,
+        { technicianId, serviceAreaIds: newRequests.map(([id]) => id) },
+      );
+    }
+
+    return saved;
   }
 }

@@ -9,6 +9,7 @@ import {
 import { Prisma, Role } from '@prisma/client';
 
 import { StorageService } from '../../../common/storage/storage.service';
+import { keepAddressForBookings } from '../../../common/utils/address-snapshot.util';
 import {
   AddressQueryDto,
   CreateAddressDto,
@@ -209,6 +210,7 @@ export class UsersService {
         await this.usersRepository.clearDefaultAddresses(tx, customer.id);
       }
 
+      await keepAddressForBookings(tx, address, dto);
       const updated = await this.usersRepository.updateAddress(tx, addressId, dto);
 
       await this.usersRepository.createAuditLog(tx, {

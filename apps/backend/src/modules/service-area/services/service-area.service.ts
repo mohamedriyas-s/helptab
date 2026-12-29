@@ -123,6 +123,11 @@ export class ServiceAreaService {
   }
 
   async requestCoverage(dto: RequestCoverageDto) {
+    const existing = await this.serviceAreaRepository.findPendingCoverageRequest(dto);
+    if (existing) {
+      return { success: true, id: existing.id, alreadyRequested: true };
+    }
+
     const record = await this.serviceAreaRepository.createCoverageRequest(dto);
 
     // Notify admin in real-time

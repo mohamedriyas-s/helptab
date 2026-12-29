@@ -1,6 +1,12 @@
 import { ErrorCodes } from '@fixhub/shared';
-import { Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
-import { BookingStatus, NotificationType, Role } from '@prisma/client';
+import {
+  BadRequestException,
+  Injectable,
+  Logger,
+  NotFoundException,
+  Optional,
+} from '@nestjs/common';
+import { BookingStatus, NotificationType, PaymentType, Role } from '@prisma/client';
 
 import { AuthenticatedUser } from '../../../common/interfaces/auth.interface';
 import {
@@ -12,6 +18,8 @@ import { TrackingGateway } from '../../tracking/tracking.gateway';
 import { UpdateBookingStatusDto } from '../dto';
 import { BookingStateMachineService } from '../lifecycle/booking-state-machine.service';
 import { BookingRepository } from '../repositories/booking.repository';
+import { otpMatches } from '../utils/booking-otp.util';
+import { extraChargeOwed, formatRupees } from '../utils/booking-rules.util';
 import { BookingQueryCacheService } from './booking-query-cache.service';
 
 /** Maps a booking status transition to the notification to fire. */
@@ -47,6 +55,18 @@ export class BookingLifecycleService {
       });
     }
 
+    if (this.isRepeatedOtpStep(booking, actor, dto)) {
+      // The first request worked, but its answer did not reach the app
+      return {
+        booking: (await this.bookingRepository.findById(bookingId))!,
+        transition: {
+          from: booking.status,
+          to: booking.status,
+          allowedNextStatuses: this.stateMachine.getAllowedTransitions(booking.status),
+        },
+      };
+    }
+
     let transition;
     try {
       transition = this.stateMachine.validate({
@@ -68,6 +88,32 @@ export class BookingLifecycleService {
       throw err;
     }
 
+    // A job is never completed while the customer still owes the extra charge
+    const owed = extraChargeOwed(booking);
+    if (dto.status === BookingStatus.COMPLETED && owed > 0) {
+      if (booking.status !== BookingStatus.AWAITING_COMPLETION_VERIFICATION) {
+        throw new BadRequestException({
+          message: `₹${formatRupees(owed)} is still unpaid. Collect it before closing the job.`,
+          errorCode: ErrorCodes.BOOKING_INVALID_STATUS,
+        });
+      }
+      dto = {
+        ...dto,
+        status: BookingStatus.PENDING_COLLECTION,
+        note: `Work is done. ₹${formatRupees(owed)} is still to be collected.`,
+      };
+      transition = { ...transition, to: BookingStatus.PENDING_COLLECTION };
+    }
+
+    const cashAmount = Number(booking.finalAdditionalAmount ?? 0);
+    const isCashReceivedNow =
+      dto.status === BookingStatus.COMPLETED &&
+      booking.extraChargePaymentMethod === 'CASH' &&
+      cashAmount > 0 &&
+      !booking.payments.some(
+        (payment) => payment.type === PaymentType.ADDITIONAL && payment.paidAt,
+      );
+
     const updated = await this.bookingRepository.transaction(async (tx) => {
       const transitioned = await this.bookingRepository.updateLifecycleStatus(
         tx,
@@ -76,6 +122,10 @@ export class BookingLifecycleService {
         actor.userId,
         actor.role,
       );
+
+      if (isCashReceivedNow) {
+        await this.bookingRepository.recordCashPayment(tx, bookingId, cashAmount);
+      }
 
       await this.bookingRepository.createTimelineEntry(tx, {
         bookingId,
@@ -132,8 +182,28 @@ export class BookingLifecycleService {
         });
     }
 
+    if (
+      transition.from === BookingStatus.PENDING_COLLECTION &&
+      dto.status === BookingStatus.COMPLETED
+    ) {
+      this.adminNotifService
+        ?.createAndBroadcast(
+          AdminNotifType.PAYMENT_CAPTURED,
+          '💰 Pending Payment Collected',
+          `₹${formatRupees(cashAmount)} was collected for booking #${updated.bookingNumber ?? bookingId}. The job is closed.`,
+          { bookingId, bookingNumber: updated.bookingNumber, amount: cashAmount },
+        )
+        .catch(() => {
+          /* silent */
+        });
+    }
+
     // Fire notifications asynchronously — failures must never break the transition
-    this.sendTransitionNotifications(updated, transition.to).catch((err) =>
+    this.sendTransitionNotifications(
+      updated,
+      transition.to,
+      isCashReceivedNow ? cashAmount : 0,
+    ).catch((err) =>
       this.logger.error(
         `Notification dispatch failed for booking ${bookingId} → ${transition.to}: ${err.message}`,
       ),
@@ -157,8 +227,12 @@ export class BookingLifecycleService {
   // Notification helpers
   // ─────────────────────────────────────────────────────────────────────────
 
-  private async sendTransitionNotifications(booking: any, newStatus: BookingStatus): Promise<void> {
-    const notifications = this.buildNotifications(booking, newStatus);
+  private async sendTransitionNotifications(
+    booking: any,
+    newStatus: BookingStatus,
+    cashReceived: number,
+  ): Promise<void> {
+    const notifications = this.buildNotifications(booking, newStatus, cashReceived);
     await Promise.allSettled(
       notifications.map((n) =>
         this.notificationService.sendPushNotification({
@@ -172,11 +246,46 @@ export class BookingLifecycleService {
     );
   }
 
-  private buildNotifications(booking: any, status: BookingStatus): TransitionNotification[] {
+  /** True when the technician sends the same correct code again for a step that is already done. */
+  private isRepeatedOtpStep(
+    booking: NonNullable<Awaited<ReturnType<BookingRepository['findByIdForLifecycle']>>>,
+    actor: AuthenticatedUser,
+    dto: UpdateBookingStatusDto,
+  ) {
+    if (
+      dto.status !== booking.status ||
+      actor.role !== Role.TECHNICIAN ||
+      booking.technician?.userId !== actor.userId
+    ) {
+      return false;
+    }
+    return (
+      (dto.status === BookingStatus.IN_PROGRESS && otpMatches(booking.startOtp, dto.otp)) ||
+      (dto.status === BookingStatus.COMPLETED && otpMatches(booking.completionOtp, dto.otp))
+    );
+  }
+
+  private buildNotifications(
+    booking: any,
+    status: BookingStatus,
+    cashReceived = 0,
+  ): TransitionNotification[] {
     const bookingRef = booking.bookingNumber ?? booking.id;
     const customerUserId: string | undefined = booking.customer?.userId;
     const technicianUserId: string | undefined = booking.technician?.userId;
     const payload = { bookingId: booking.id, status };
+    const technicianName: string = booking.technician?.user?.name?.trim() || 'Your technician';
+    const technicianPhone: string | undefined = booking.technician?.user?.phone;
+
+    /** One notice for each person who can be reached. */
+    const notices = (
+      messages: Array<Omit<TransitionNotification, 'recipientUserId' | 'type'> & { to?: string }>,
+    ): TransitionNotification[] =>
+      messages.flatMap(({ to, ...message }) =>
+        to
+          ? [{ payload, ...message, recipientUserId: to, type: NotificationType.BOOKING_UPDATE }]
+          : [],
+      );
 
     switch (status) {
       case BookingStatus.ASSIGNED:
@@ -197,7 +306,7 @@ export class BookingLifecycleService {
           {
             recipientUserId: customerUserId,
             title: 'Technician Accepted',
-            body: `Your technician has accepted booking ${bookingRef} and will arrive at the scheduled time.`,
+            body: `${technicianName} has accepted booking ${bookingRef} and will arrive at the scheduled time.${technicianPhone ? ` Contact: ${technicianPhone}` : ''}`,
             type: NotificationType.BOOKING_UPDATE,
             payload,
           },
@@ -228,28 +337,56 @@ export class BookingLifecycleService {
         ];
 
       case BookingStatus.IN_PROGRESS:
-        if (!customerUserId) return [];
-        return [
+        return notices([
           {
-            recipientUserId: customerUserId,
+            to: customerUserId,
             title: 'Service Started',
             body: `The service for booking ${bookingRef} has started.`,
-            type: NotificationType.BOOKING_UPDATE,
-            payload,
           },
-        ];
+          {
+            to: technicianUserId,
+            title: 'Work Started',
+            body: `The start code for booking ${bookingRef} is correct. You can begin the work.`,
+          },
+        ]);
+
+      case BookingStatus.PENDING_COLLECTION:
+        return notices([
+          {
+            to: customerUserId,
+            title: 'Payment Pending',
+            body: `₹${formatRupees(extraChargeOwed(booking))} is still to be paid for booking ${bookingRef}.`,
+          },
+          {
+            to: technicianUserId,
+            title: 'Payment Pending',
+            body: `₹${formatRupees(extraChargeOwed(booking))} is still to be collected for booking ${bookingRef}.`,
+          },
+        ]);
 
       case BookingStatus.COMPLETED:
-        if (!customerUserId) return [];
-        return [
+        return notices([
+          ...(cashReceived > 0
+            ? [
+                {
+                  to: customerUserId,
+                  title: 'Cash Payment Received ✅',
+                  body: `₹${formatRupees(cashReceived)} was received in cash for booking ${bookingRef}.`,
+                },
+              ]
+            : []),
           {
-            recipientUserId: customerUserId,
+            to: customerUserId,
             title: 'Service Completed ✅',
             body: `Booking ${bookingRef} is complete. How was the experience? Please leave a rating.`,
-            type: NotificationType.BOOKING_UPDATE,
             payload: { ...payload, screen: 'rating' },
           },
-        ];
+          {
+            to: technicianUserId,
+            title: 'Job Completed ✅',
+            body: `Booking ${bookingRef} is complete. Well done!`,
+          },
+        ]);
 
       case BookingStatus.CANCELLED: {
         const targets: TransitionNotification[] = [];

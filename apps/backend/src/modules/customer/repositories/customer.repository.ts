@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 
 import { PrismaService } from '../../../common/database/prisma.service';
+import { keepAddressForBookings } from '../../../common/utils/address-snapshot.util';
 
 @Injectable()
 export class CustomerRepository {
@@ -67,7 +68,11 @@ export class CustomerRepository {
     const customer = await this.prisma.customer.findUnique({ where: { userId } });
     if (!customer) throw new NotFoundException('Customer not found');
 
-    const isDefault = data.isDefault ?? data.is_default ?? false;
+    // The first address is always the default one
+    const activeAddresses = await this.prisma.address.count({
+      where: { customerId: customer.id, deletedAt: null },
+    });
+    const isDefault = activeAddresses === 0 || (data.isDefault ?? data.is_default ?? false);
 
     return this.prisma.$transaction(async (tx) => {
       if (isDefault) {
@@ -113,13 +118,12 @@ export class CustomerRepository {
     if (data.isDefault !== undefined || data.is_default !== undefined)
       updateData.isDefault = data.isDefault ?? data.is_default;
 
-    if (updateData.isDefault === true) {
-      return this.prisma.$transaction(async (tx) => {
-        const existing = await tx.address.findUnique({
-          where: { id: addressId },
-          select: { customerId: true },
-        });
-        if (existing) {
+    return this.prisma.$transaction(async (tx) => {
+      const existing = await tx.address.findUnique({ where: { id: addressId } });
+      if (existing) {
+        await keepAddressForBookings(tx, existing, updateData);
+
+        if (updateData.isDefault === true) {
           await tx.address.updateMany({
             where: {
               customerId: existing.customerId,
@@ -129,16 +133,12 @@ export class CustomerRepository {
             data: { isDefault: false },
           });
         }
-        return tx.address.update({
-          where: { id: addressId },
-          data: updateData,
-        });
-      });
-    }
+      }
 
-    return this.prisma.address.update({
-      where: { id: addressId },
-      data: updateData,
+      return tx.address.update({
+        where: { id: addressId },
+        data: updateData,
+      });
     });
   }
 

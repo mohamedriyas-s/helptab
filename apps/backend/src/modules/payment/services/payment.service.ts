@@ -16,10 +16,13 @@ import {
   PaymentMethod,
   PaymentStatus,
   PaymentTransactionType,
+  PaymentType,
   Prisma,
+  Role,
 } from '@prisma/client';
 import { Queue } from 'bullmq';
 
+import { AuthenticatedUser } from '../../../common/interfaces/auth.interface';
 import { QUEUE_NAMES } from '../../../common/queue/queue.constants';
 import { RedisService } from '../../../common/redis/redis.service';
 import { generateOtp } from '../../../common/utils/helpers.util';
@@ -29,6 +32,8 @@ import {
 } from '../../admin/services/admin-notification.service';
 import { BookingDispatchService } from '../../booking/services/booking-dispatch.service';
 import { BookingQueryCacheService } from '../../booking/services/booking-query-cache.service';
+import { decryptOtp } from '../../booking/utils/booking-otp.util';
+import { extraChargeOwed, formatRupees } from '../../booking/utils/booking-rules.util';
 import { NotificationService } from '../../notification/services/notification.service';
 import { TrackingGateway } from '../../tracking/tracking.gateway';
 import {
@@ -100,6 +105,13 @@ export class PaymentService {
       });
     }
 
+    if (booking.payment?.status === PaymentStatus.CAPTURED) {
+      throw new ConflictException({
+        message: 'This booking is already paid',
+        errorCode: ErrorCodes.BOOKING_INVALID_STATUS,
+      });
+    }
+
     const amount = Number(booking.totalAmount);
     const amountInPaise = this.toPaise(amount);
     const razorpayOrder = await this.razorpayGateway.createOrder({
@@ -166,7 +178,7 @@ export class PaymentService {
 
     const payment = await this.paymentRepository.findPaymentByOrderId(dto.razorpayOrderId);
 
-    if (!payment) {
+    if (!payment || payment.type === PaymentType.ADDITIONAL) {
       throw new NotFoundException({
         message: 'Payment order not found',
         errorCode: ErrorCodes.PAYMENT_NOT_FOUND,
@@ -177,24 +189,7 @@ export class PaymentService {
       return { payment, alreadyCaptured: true };
     }
 
-    const gatewayPayment = await this.razorpayGateway.fetchPayment(dto.razorpayPaymentId);
-    const amountInPaise = this.toPaise(Number(payment.amount));
-
-    if (gatewayPayment.amount !== amountInPaise) {
-      throw new BadRequestException({
-        message: 'Payment amount mismatch',
-        errorCode: ErrorCodes.PAYMENT_AMOUNT_MISMATCH,
-      });
-    }
-
-    const captured =
-      gatewayPayment.status === 'captured'
-        ? gatewayPayment
-        : await this.razorpayGateway.capturePayment(
-            dto.razorpayPaymentId,
-            amountInPaise,
-            payment.currency,
-          );
+    const captured = await this.captureAtGateway(payment, dto.razorpayPaymentId);
 
     const updated = await this.capturePaymentInDb(payment.id, {
       bookingId: payment.bookingId,
@@ -283,8 +278,11 @@ export class PaymentService {
       });
     }
 
-    const extraAmount = Number((booking as any).finalAdditionalAmount ?? 0);
-    if (extraAmount <= 0) {
+    const extraAmount = extraChargeOwed(booking);
+    const canPay =
+      booking.status === BookingStatus.AWAITING_COMPLETION_VERIFICATION ||
+      booking.status === BookingStatus.PENDING_COLLECTION;
+    if (extraAmount <= 0 || !canPay) {
       throw new BadRequestException({
         message: 'No additional charge pending for this booking',
         errorCode: ErrorCodes.PAYMENT_AMOUNT_MISMATCH,
@@ -292,12 +290,41 @@ export class PaymentService {
     }
 
     const amountInPaise = this.toPaise(extraAmount);
+    const pending = booking.additionalPayment;
+
+    // Use the same order again, so an earlier payment for it is still recognised
+    if (pending?.razorpayOrderId && Number(pending.amount) === extraAmount) {
+      return {
+        keyId: this.razorpayGateway.getKeyId(),
+        orderId: pending.razorpayOrderId,
+        amount: amountInPaise,
+        currency: CURRENCY,
+      };
+    }
 
     const razorpayOrder = await this.razorpayGateway.createOrder({
       amountInPaise,
       currency: CURRENCY,
       receipt: `${(booking as any).bookingNumber ?? booking.id}-EXTRA`,
       notes: { bookingId, type: 'final_extra_charge' },
+    });
+
+    await this.paymentRepository.transaction(async (tx) => {
+      const saved = await this.paymentRepository.upsertOrder(tx, {
+        bookingId,
+        amount: extraAmount,
+        currency: CURRENCY,
+        razorpayOrderId: razorpayOrder.id,
+        type: PaymentType.ADDITIONAL,
+      });
+      await this.paymentRepository.createTransaction(tx, {
+        paymentId: saved.id,
+        type: PaymentTransactionType.AUTHORIZE,
+        amount: extraAmount,
+        status: 'ORDER_CREATED',
+        razorpayEventId: razorpayOrder.id,
+        gatewayResponse: this.toJson(razorpayOrder),
+      });
     });
 
     return {
@@ -337,49 +364,33 @@ export class PaymentService {
       });
     }
 
-    const amount = Number((booking as any).finalAdditionalAmount ?? 0);
-    const updated = await this.paymentRepository.recordExtraChargePayment(dto.bookingId, {
-      razorpayOrderId: dto.razorpayOrderId,
+    const payment = await this.paymentRepository.findPaymentByOrderId(dto.razorpayOrderId);
+    if (
+      !payment ||
+      payment.type !== PaymentType.ADDITIONAL ||
+      payment.bookingId !== dto.bookingId
+    ) {
+      throw new NotFoundException({
+        message: 'Payment order not found',
+        errorCode: ErrorCodes.PAYMENT_NOT_FOUND,
+      });
+    }
+
+    const captured = await this.captureAtGateway(payment, dto.razorpayPaymentId);
+    await this.captureExtraCharge(payment, {
       razorpayPaymentId: dto.razorpayPaymentId,
       razorpaySignature: dto.razorpaySignature,
-      amount,
+      method: this.mapMethod(captured.method),
+      eventId: dto.razorpayPaymentId,
+      gatewayResponse: captured,
     });
 
-    await this.bookingQueryCacheService?.invalidate();
-
-    if (this.trackingGateway) {
-      try {
-        this.trackingGateway.broadcastStatusUpdate(dto.bookingId, updated.status);
-      } catch (err: any) {
-        this.logger.warn(`WS broadcast failed for booking ${dto.bookingId}: ${err?.message}`);
-      }
-    }
-
-    const techUserId = updated.technician?.userId;
-    if (techUserId && this.notificationService) {
-      try {
-        await this.notificationService.sendPushNotification({
-          userId: techUserId,
-          title: 'Payment Received ✅',
-          body: `Customer paid the additional charge of ₹${amount.toFixed(0)}. Please request the Completion OTP from customer.`,
-          type: NotificationType.BOOKING_UPDATE,
-          payload: {
-            bookingId: dto.bookingId,
-            screen: 'job_detail',
-            subType: 'EXTRA_CHARGE_PAID',
-          },
-        });
-      } catch (err: unknown) {
-        this.logger.error(
-          `Failed to notify technician for extra charge payment: ${(err as Error)?.message ?? String(err)}`,
-        );
-      }
-    }
+    const updated = await this.paymentRepository.findBookingForPayment(dto.bookingId);
 
     return {
       success: true,
       booking: updated,
-      completionOtp: (updated as any).completionOtp,
+      completionOtp: decryptOtp(updated?.completionOtp),
     };
   }
 
@@ -514,24 +525,74 @@ export class PaymentService {
     return result;
   }
 
-  async getInvoice(paymentId: string) {
-    const payment = await this.paymentRepository.findPaymentById(paymentId);
+  async getInvoice(paymentId: string, user: AuthenticatedUser) {
+    const found = await this.paymentRepository.findPaymentForInvoice(paymentId);
+    const isAllowed = user.role === Role.ADMIN || found?.booking.customer.userId === user.userId;
 
-    if (!payment) {
+    if (!found || !isAllowed) {
       throw new NotFoundException({
         message: 'Payment not found',
         errorCode: ErrorCodes.PAYMENT_NOT_FOUND,
       });
     }
 
+    const { booking, ...payment } = found;
     const gatewayInvoices = payment.razorpayPaymentId
-      ? await this.razorpayGateway.fetchInvoicesByPayment(payment.razorpayPaymentId)
+      ? await this.razorpayGateway
+          .fetchInvoicesByPayment(payment.razorpayPaymentId)
+          .catch((err: Error) => {
+            this.logger.warn(`Could not load gateway invoices: ${err.message}`);
+            return null;
+          })
       : null;
 
+    // One invoice for each booking, whichever of its payments was opened
+    const received = booking.payments.filter((item) => item.paidAt);
+    const main = booking.payments.find((item) => item.type === PaymentType.BOOKING) ?? payment;
+    // booking.totalAmount also holds the extra charge after the final bill
+    const bookingTotal = Number(main.amount);
+    const platformFee = Number(booking.platformFee);
+    const extra = Number(booking.finalAdditionalAmount ?? 0);
+    const { line1, line2, landmark, city, state, pincode } = booking.address;
+
     return {
-      invoiceNumber: `INV-${payment.id.slice(0, 8).toUpperCase()}`,
+      invoiceNumber: `INV-${main.id.slice(0, 8).toUpperCase()}`,
       payment,
       gatewayInvoices,
+      invoiceDate: main.paidAt ?? main.createdAt,
+      bookingId: booking.id,
+      bookingNumber: booking.bookingNumber,
+      serviceName: booking.subService.name,
+      scheduledDate: booking.scheduledDate,
+      scheduledSlot: booking.scheduledSlot,
+      customerName: booking.customer.user.name,
+      address: [line1, line2, landmark, city, state, pincode].filter(Boolean).join(', '),
+      items: [
+        { label: 'Base price', amount: bookingTotal - platformFee },
+        ...(platformFee > 0 ? [{ label: 'Platform fee', amount: platformFee }] : []),
+        ...(extra > 0
+          ? [
+              {
+                label: 'Additional charge',
+                description: booking.priceRevisionDescription ?? booking.priceRevisionNote,
+                amount: extra,
+              },
+            ]
+          : []),
+      ],
+      total: bookingTotal + extra,
+      amountPaid: received.reduce((sum, item) => sum + Number(item.amount), 0),
+      amountDue: extraChargeOwed(booking),
+      payments: received.map((item) => ({
+        id: item.id,
+        type: item.type,
+        method: item.method,
+        status: item.status,
+        amount: Number(item.amount),
+        paidAt: item.paidAt,
+        reference: item.razorpayPaymentId,
+      })),
+      taxNote: 'Prices include all taxes',
     };
   }
 
@@ -545,6 +606,23 @@ export class PaymentService {
 
     if (!payment) {
       throw new NotFoundException('Payment order not found for webhook');
+    }
+
+    if (payment.type === PaymentType.ADDITIONAL) {
+      const captured = await this.captureAtGateway(payment, entity.id);
+      await this.captureExtraCharge(payment, {
+        razorpayPaymentId: entity.id,
+        method: this.mapMethod(captured.method),
+        eventId,
+        gatewayResponse: payload,
+      });
+      return { processed: true };
+    }
+
+    if (payment.status !== PaymentStatus.PENDING && payment.status !== PaymentStatus.FAILED) {
+      // Already handled. Doing it again would restart a booking that has moved on.
+      await this.reportSecondPayment(payment, entity.id);
+      return { processed: false, duplicate: true };
     }
 
     const updated = await this.capturePaymentInDb(payment.id, {
@@ -567,13 +645,25 @@ export class PaymentService {
       throw new NotFoundException('Payment order not found for failed webhook');
     }
 
+    if (payment.status !== PaymentStatus.PENDING && payment.status !== PaymentStatus.FAILED) {
+      return { processed: false, ignored: true }; // An earlier try failed, a later one was paid
+    }
+
+    const isExtraCharge = payment.type === PaymentType.ADDITIONAL;
+
     await this.paymentRepository.transaction(async (tx) => {
       await this.paymentRepository.markFailed(
         tx,
         payment.id,
         entity.error_description ?? 'Payment failed',
       );
-      await this.paymentRepository.updateBookingStatus(tx, payment.bookingId, BookingStatus.FAILED);
+      if (!isExtraCharge) {
+        await this.paymentRepository.updateBookingStatus(
+          tx,
+          payment.bookingId,
+          BookingStatus.FAILED,
+        );
+      }
       await this.paymentRepository.createTransaction(tx, {
         paymentId: payment.id,
         type: PaymentTransactionType.FAILURE,
@@ -585,7 +675,9 @@ export class PaymentService {
     });
 
     // Release 10-minute slot lock hold immediately upon payment failure
-    await this.redisService.del(`booking:draft:${payment.bookingId}`);
+    if (!isExtraCharge) {
+      await this.redisService.del(`booking:draft:${payment.bookingId}`);
+    }
 
     // Notify customer of payment failure (fire-and-forget)
     this.notifyPaymentEvent(payment.bookingId, 'failed').catch((err) =>
@@ -639,7 +731,16 @@ export class PaymentService {
             (p: any) => p.status === 'captured' || p.status === 'authorized',
           );
 
-          if (successfulPayment) {
+          if (successfulPayment && payment.type === PaymentType.ADDITIONAL) {
+            const captured = await this.captureAtGateway(payment, successfulPayment.id);
+            await this.captureExtraCharge(payment, {
+              razorpayPaymentId: successfulPayment.id,
+              method: this.mapMethod(captured.method),
+              eventId: successfulPayment.id,
+              gatewayResponse: captured,
+            });
+            processedCount++;
+          } else if (successfulPayment) {
             await this.capturePaymentInDb(payment.id, {
               bookingId: payment.bookingId,
               razorpayPaymentId: successfulPayment.id,
@@ -660,6 +761,127 @@ export class PaymentService {
     }
 
     return { success: true, count: processedCount };
+  }
+
+  /** Asks Razorpay for the payment, checks the amount and makes sure the money is taken. */
+  private async captureAtGateway(
+    payment: { amount: unknown; currency: string },
+    razorpayPaymentId: string,
+  ) {
+    const gatewayPayment = await this.razorpayGateway.fetchPayment(razorpayPaymentId);
+    const amountInPaise = this.toPaise(Number(payment.amount));
+
+    if (gatewayPayment.amount !== amountInPaise) {
+      throw new BadRequestException({
+        message: 'Payment amount mismatch',
+        errorCode: ErrorCodes.PAYMENT_AMOUNT_MISMATCH,
+      });
+    }
+
+    return gatewayPayment.status === 'captured'
+      ? gatewayPayment
+      : this.razorpayGateway.capturePayment(razorpayPaymentId, amountInPaise, payment.currency);
+  }
+
+  /** Saves an online payment of the extra charge. The booking status does not change. */
+  private async captureExtraCharge(
+    payment: { id: string; bookingId: string; amount: unknown },
+    params: {
+      razorpayPaymentId: string;
+      razorpaySignature?: string;
+      method?: PaymentMethod;
+      eventId: string;
+      gatewayResponse: unknown;
+    },
+  ) {
+    const amount = Number(payment.amount);
+    const isNew = await this.paymentRepository.transaction(async (tx) => {
+      const marked = await this.paymentRepository.markExtraChargePaidOnline(tx, payment.bookingId, {
+        amount,
+        razorpayPaymentId: params.razorpayPaymentId,
+        completionOtp: generateOtp(4),
+      });
+      if (!marked) return false;
+
+      await this.paymentRepository.markCaptured(tx, payment.id, params);
+      await this.paymentRepository.createTransaction(tx, {
+        paymentId: payment.id,
+        type: PaymentTransactionType.CAPTURE,
+        amount,
+        status: 'captured',
+        razorpayEventId: params.eventId,
+        gatewayResponse: this.toJson(params.gatewayResponse),
+      });
+      return true;
+    });
+
+    if (!isNew) {
+      const saved = await this.paymentRepository.findPaymentById(payment.id);
+      if (saved) await this.reportSecondPayment(saved, params.razorpayPaymentId);
+      return;
+    }
+
+    await this.bookingQueryCacheService?.invalidate();
+    const booking = await this.paymentRepository.findBookingForPayment(payment.bookingId);
+    if (!booking) return;
+
+    try {
+      this.trackingGateway?.broadcastStatusUpdate(booking.id, booking.status);
+    } catch (err: unknown) {
+      this.logger.warn(`WS broadcast failed for ${booking.id}: ${(err as Error)?.message}`);
+    }
+
+    const payload = { bookingId: booking.id, subType: 'EXTRA_CHARGE_PAID' };
+    const paid = `₹${formatRupees(amount)}`;
+    const notices = [
+      {
+        userId: booking.customer.userId,
+        title: 'Payment Received ✅',
+        body: `We received ${paid} for booking #${booking.bookingNumber}. Share your completion OTP to close the job.`,
+        payload: { ...payload, screen: 'booking_detail' },
+      },
+      {
+        userId: booking.technician?.userId,
+        title: 'Payment Received ✅',
+        body: `Customer paid the additional charge of ${paid} for booking #${booking.bookingNumber}. Please request the Completion OTP from customer.`,
+        payload: { ...payload, screen: 'job_detail' },
+      },
+    ];
+    for (const { userId, ...notice } of notices) {
+      if (!userId) continue;
+      await this.notificationService
+        .sendPushNotification({ userId, ...notice, type: NotificationType.BOOKING_UPDATE })
+        .catch((err: Error) =>
+          this.logger.error(`Extra charge payment notice failed: ${err?.message}`),
+        );
+    }
+
+    this.adminNotifService
+      ?.createAndBroadcast(
+        AdminNotifType.PAYMENT_CAPTURED,
+        '💳 Additional Charge Paid',
+        `Additional charge of ${paid} paid for booking #${booking.bookingNumber}.`,
+        { bookingId: booking.id, paymentId: payment.id, amount },
+      )
+      .catch(() => {
+        /* silent */
+      });
+  }
+
+  /** Tells Admin when a customer paid online for something that was already paid. */
+  private async reportSecondPayment(
+    payment: { id: string; bookingId: string; razorpayPaymentId: string | null },
+    razorpayPaymentId: string,
+  ) {
+    if (payment.razorpayPaymentId === razorpayPaymentId) return;
+
+    this.logger.warn(`Second payment ${razorpayPaymentId} for paid payment ${payment.id}`);
+    await this.adminNotifService?.createAndBroadcast(
+      AdminNotifType.PAYMENT_CAPTURED,
+      '⚠️ Customer Paid Twice',
+      `Razorpay payment ${razorpayPaymentId} came in for something already paid. Please check it and refund it in Razorpay.`,
+      { bookingId: payment.bookingId, paymentId: payment.id, razorpayPaymentId },
+    );
   }
 
   private async capturePaymentInDb(

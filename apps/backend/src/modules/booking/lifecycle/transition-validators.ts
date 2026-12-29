@@ -2,6 +2,7 @@ import { ErrorCodes } from '@fixhub/shared';
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { BookingStatus, Role } from '@prisma/client';
 
+import { isOtpExpired, otpMatches } from '../utils/booking-otp.util';
 import { BookingTransitionContext, BookingTransitionValidator } from './booking-transition.types';
 
 export class ActorRoleValidator implements BookingTransitionValidator {
@@ -104,7 +105,14 @@ export class StartWorkOtpValidator implements BookingTransitionValidator {
       });
     }
 
-    if (dto.otp.trim() !== booking.startOtp) {
+    if (isOtpExpired(booking.startOtpExpiresAt)) {
+      throw new BadRequestException({
+        message: 'This OTP has expired. Please ask the customer to get a new code in their app.',
+        errorCode: ErrorCodes.BOOKING_OTP_EXPIRED,
+      });
+    }
+
+    if (!otpMatches(booking.startOtp, dto.otp)) {
       throw new BadRequestException({
         message: 'Invalid OTP. Please check with the customer.',
         errorCode: ErrorCodes.BOOKING_OTP_INVALID,
@@ -137,7 +145,15 @@ export class CompletionOtpValidator implements BookingTransitionValidator {
       });
     }
 
-    if (dto.otp.trim() !== booking.completionOtp) {
+    if (isOtpExpired(booking.completionOtpExpiresAt)) {
+      throw new BadRequestException({
+        message:
+          'This Completion OTP has expired. Please ask the customer to get a new code in their app.',
+        errorCode: ErrorCodes.BOOKING_OTP_EXPIRED,
+      });
+    }
+
+    if (!otpMatches(booking.completionOtp, dto.otp)) {
       throw new BadRequestException({
         message: 'Invalid Completion OTP. Please check with the customer.',
         errorCode: ErrorCodes.BOOKING_OTP_INVALID,

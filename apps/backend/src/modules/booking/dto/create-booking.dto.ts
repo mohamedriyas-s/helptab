@@ -73,6 +73,17 @@ export class AvailableSlotsQueryDto {
 }
 
 export class CheckTechniciansQueryDto {
+  @ApiPropertyOptional({ example: '2026-07-20', description: 'With slot: is this slot free?' })
+  @IsOptional()
+  @IsDateString()
+  date?: string;
+
+  @ApiPropertyOptional({ example: '09:00-11:00' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
+  slot?: string;
+
   @ApiProperty({ example: 'sub-service-uuid' })
   @IsUUID()
   subServiceId!: string;

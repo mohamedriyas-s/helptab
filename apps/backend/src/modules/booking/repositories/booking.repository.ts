@@ -1,10 +1,12 @@
 import { Injectable } from '@nestjs/common';
-import { BookingStatus, Prisma } from '@prisma/client';
+import { BookingStatus, PaymentMethod, PaymentStatus, PaymentType, Prisma } from '@prisma/client';
 
 import { PrismaService } from '../../../common/database/prisma.service';
 import { PaginationDto } from '../../../common/dto/pagination.dto';
 import { BookingQueryDto, CreateBookingMediaDto } from '../dto';
 import { UpdateBookingStatusDto } from '../dto/update-booking-status.dto';
+import { encryptOtp, otpExpiresAt } from '../utils/booking-otp.util';
+import { slotsOverlap, TECHNICIAN_BUSY_STATUSES, withPayments } from '../utils/booking-rules.util';
 
 type PrismaTx = Prisma.TransactionClient;
 
@@ -26,7 +28,17 @@ const BLOCKING_BOOKING_STATUSES = [
   BookingStatus.EN_ROUTE,
   BookingStatus.ARRIVED,
   BookingStatus.IN_PROGRESS,
+  BookingStatus.PRICE_REVISION_PENDING,
+  BookingStatus.AWAITING_COMPLETION_VERIFICATION,
 ];
+
+/** Everything the customer still has to follow, for "Active" in My Bookings. */
+const ACTIVE_BOOKING_STATUSES = Object.values(BookingStatus).filter(
+  (status) =>
+    status !== BookingStatus.COMPLETED &&
+    status !== BookingStatus.CANCELLED &&
+    status !== BookingStatus.FAILED,
+);
 
 @Injectable()
 export class BookingRepository {
@@ -64,7 +76,7 @@ export class BookingRepository {
   }
 
   async findById(id: string) {
-    return this.prisma.booking.findUnique({
+    const booking = await this.prisma.booking.findUnique({
       where: { id },
       include: {
         customer: { include: { user: { select: { name: true, phone: true } } } },
@@ -72,11 +84,12 @@ export class BookingRepository {
         subService: { include: { category: true } },
         address: true,
         timeline: { orderBy: { createdAt: 'desc' } },
-        payment: true,
-        media: true,
+        payments: true,
+        media: { orderBy: { createdAt: 'asc' } },
         review: true,
       },
     });
+    return booking && withPayments(booking);
   }
 
   async listBookings(query: BookingQueryDto, scope: BookingQueryScope = {}) {
@@ -103,13 +116,13 @@ export class BookingRepository {
       customerUserId: scope.customerUserId,
       technicianUserId: scope.technicianUserId,
     });
-    where.status = {
-      in: scope.statuses ?? [
-        BookingStatus.COMPLETED,
-        BookingStatus.CANCELLED,
-        BookingStatus.FAILED,
-      ],
-    };
+    const statuses = scope.statuses ?? [
+      BookingStatus.COMPLETED,
+      BookingStatus.CANCELLED,
+      BookingStatus.FAILED,
+    ];
+    where.status =
+      query.status && statuses.includes(query.status) ? query.status : { in: statuses };
 
     const [items, total] = await this.prisma.$transaction([
       this.prisma.booking.findMany({
@@ -126,10 +139,11 @@ export class BookingRepository {
   }
 
   async findBookingDetails(id: string) {
-    return this.prisma.booking.findUnique({
+    const booking = await this.prisma.booking.findUnique({
       where: { id },
       include: this.detailInclude(),
     });
+    return booking && withPayments(booking);
   }
 
   async findByIdForLifecycle(id: string) {
@@ -138,6 +152,7 @@ export class BookingRepository {
       include: {
         customer: true,
         technician: true,
+        payments: true,
       },
     });
   }
@@ -188,10 +203,17 @@ export class BookingRepository {
     });
   }
 
-  async countServiceCapacity(serviceAreaId: string, subServiceId: string) {
-    return this.prisma.technician.count({
+  /** Technicians who are online and have no other job at this time. */
+  async countServiceCapacity(
+    serviceAreaId: string,
+    subServiceId: string,
+    scheduledDate: Date,
+    scheduledSlot: string,
+  ) {
+    const technicians = await this.prisma.technician.findMany({
       where: {
         verificationStatus: 'VERIFIED',
+        isAvailable: true,
         deletedAt: null,
         user: { isActive: true, deletedAt: null },
         serviceAreas: {
@@ -201,8 +223,20 @@ export class BookingRepository {
           some: { subServiceId },
         },
       },
+      select: {
+        bookings: {
+          where: { scheduledDate, status: { in: TECHNICIAN_BUSY_STATUSES } },
+          select: { scheduledSlot: true },
+        },
+      },
     });
+
+    return technicians.filter(
+      ({ bookings }) => !bookings.some((job) => slotsOverlap(job.scheduledSlot, scheduledSlot)),
+    ).length;
   }
+
+  /** Bookings for this slot that still need a technician. */
 
   async countSlotBookings(
     serviceAreaId: string,
@@ -224,6 +258,7 @@ export class BookingRepository {
         subServiceId,
         scheduledDate,
         scheduledSlot,
+        technicianId: null,
         ...(excludeBookingId && { id: { not: excludeBookingId } }),
         OR: [
           {
@@ -307,19 +342,27 @@ export class BookingRepository {
     });
   }
 
-  updateBookingStatus(
+  async updateBookingStatus(
     tx: PrismaTx,
     bookingId: string,
     status: BookingStatus,
     userId: string,
     startOtp?: string,
   ) {
+    const { scheduledDate } = await tx.booking.findUniqueOrThrow({
+      where: { id: bookingId },
+      select: { scheduledDate: true },
+    });
+
     return tx.booking.update({
       where: { id: bookingId },
       data: {
         status,
         updatedBy: userId,
-        ...(startOtp ? { startOtp } : {}),
+        ...(startOtp && {
+          startOtp: encryptOtp(startOtp),
+          startOtpExpiresAt: otpExpiresAt(scheduledDate),
+        }),
       },
       include: this.bookingInclude(),
     });
@@ -373,7 +416,8 @@ export class BookingRepository {
         totalAmount: newTotal,
         extraChargePaymentMethod: data.paymentMethod,
         extraChargePaidAt: isCash || isZeroExtra ? new Date() : null,
-        completionOtp: data.completionOtp,
+        completionOtp: encryptOtp(data.completionOtp),
+        completionOtpExpiresAt: otpExpiresAt(booking.scheduledDate),
         completionOtpAttempts: 0,
         status: BookingStatus.AWAITING_COMPLETION_VERIFICATION,
         updatedBy: data.actorUserId,
@@ -382,13 +426,70 @@ export class BookingRepository {
     });
   }
 
-  async markExtraChargePaid(bookingId: string, actorUserId: string) {
-    return this.prisma.booking.update({
-      where: { id: bookingId },
+  /**
+   * Stores the extra charge as received in cash, with its payment record and a new
+   * completion code. Returns null when the charge was already paid.
+   */
+  async collectExtraChargeCash(
+    tx: PrismaTx,
+    bookingId: string,
+    data: { amount: number; completionOtp: string; scheduledDate: Date; actorUserId: string },
+  ) {
+    const { count } = await tx.booking.updateMany({
+      where: { id: bookingId, extraChargePaidAt: null },
       data: {
         extraChargePaidAt: new Date(),
-        updatedBy: actorUserId,
+        extraChargePaymentMethod: 'CASH',
+        completionOtp: encryptOtp(data.completionOtp),
+        completionOtpExpiresAt: otpExpiresAt(data.scheduledDate),
+        completionOtpAttempts: 0,
+        updatedBy: data.actorUserId,
       },
+    });
+    if (count === 0) return null;
+
+    await this.recordCashPayment(tx, bookingId, data.amount);
+    return tx.booking.findUniqueOrThrow({
+      where: { id: bookingId },
+      include: this.bookingInclude(),
+    });
+  }
+
+  recordCashPayment(tx: PrismaTx, bookingId: string, amount: number) {
+    const payment = {
+      amount,
+      method: PaymentMethod.COD,
+      status: PaymentStatus.CAPTURED,
+      paidAt: new Date(),
+      failureReason: null,
+    };
+    return tx.payment.upsert({
+      where: { bookingId_type: { bookingId, type: PaymentType.ADDITIONAL } },
+      create: { bookingId, type: PaymentType.ADDITIONAL, ...payment },
+      update: payment,
+    });
+  }
+
+  /** Replaces the start or completion code and gives the technician new attempts. */
+  async renewOtp(bookingId: string, kind: 'start' | 'completion', code: string, date: Date) {
+    const encrypted = encryptOtp(code);
+    const expiresAt = otpExpiresAt(date);
+    return this.prisma.booking.update({
+      where: { id: bookingId },
+      data:
+        kind === 'start'
+          ? {
+              startOtp: encrypted,
+              startOtpExpiresAt: expiresAt,
+              startOtpAttempts: 0,
+              startOtpResendCount: { increment: 1 },
+            }
+          : {
+              completionOtp: encrypted,
+              completionOtpExpiresAt: expiresAt,
+              completionOtpAttempts: 0,
+              completionOtpResendCount: { increment: 1 },
+            },
       include: this.bookingInclude(),
     });
   }
@@ -406,7 +507,10 @@ export class BookingRepository {
         status: dto.status,
         ...(dto.status === BookingStatus.IN_PROGRESS && {
           workStartedAt: new Date(),
-          startOtpAttempts: 0,
+        }),
+        ...(dto.status === BookingStatus.PENDING_COLLECTION && {
+          slotDepartureAt: new Date(),
+          isPendingDelay: true,
         }),
         ...(dto.status === BookingStatus.CANCELLED && {
           cancelledAt: new Date(),
@@ -426,7 +530,7 @@ export class BookingRepository {
         subService: { include: { category: true } },
         address: true,
         timeline: { orderBy: { createdAt: 'desc' } },
-        media: true,
+        media: { orderBy: { createdAt: 'asc' } },
       },
     });
 
@@ -551,7 +655,10 @@ export class BookingRepository {
         description: data.description,
         totalAmount: data.totalAmount,
         status: BookingStatus.CONFIRMED,
-        ...(data.startOtp ? { startOtp: data.startOtp } : {}),
+        ...(data.startOtp && {
+          startOtp: encryptOtp(data.startOtp),
+          startOtpExpiresAt: otpExpiresAt(data.scheduledDate),
+        }),
         updatedBy: data.userId,
       },
       include: this.bookingInclude(),
@@ -583,6 +690,7 @@ export class BookingRepository {
         s3Key,
         url: dto.url!,
         type: dto.type ?? 'IMAGE',
+        durationSeconds: dto.durationSeconds,
         uploadPhase: dto.uploadPhase ?? 'BEFORE_SERVICE',
       },
     });
@@ -719,7 +827,7 @@ export class BookingRepository {
       customer: { include: { user: { select: { name: true, phone: true } } } },
       subService: { include: { category: true } },
       address: true,
-      media: true,
+      media: { orderBy: { createdAt: 'asc' } },
     } satisfies Prisma.BookingInclude;
   }
 
@@ -731,6 +839,7 @@ export class BookingRepository {
       ...(scope.customerUserId && { customer: { userId: scope.customerUserId } }),
       ...(scope.technicianUserId && { technician: { userId: scope.technicianUserId } }),
       ...(query.status && { status: query.status }),
+      ...(!query.status && query.activeOnly && { status: { in: ACTIVE_BOOKING_STATUSES } }),
       ...(query.customerId && { customerId: query.customerId }),
       ...(query.technicianId && { technicianId: query.technicianId }),
       ...(query.subServiceId && { subServiceId: query.subServiceId }),
@@ -813,7 +922,7 @@ export class BookingRepository {
     };
   }
 
-  private detailInclude(): Prisma.BookingInclude {
+  private detailInclude() {
     return {
       customer: {
         include: { user: { select: { id: true, name: true, phone: true, email: true } } },
@@ -824,10 +933,10 @@ export class BookingRepository {
       subService: { include: { category: true } },
       address: true,
       timeline: { orderBy: { createdAt: 'desc' } },
-      media: true,
-      payment: true,
+      media: { orderBy: { createdAt: 'asc' } },
+      payments: true,
       review: true,
-    };
+    } satisfies Prisma.BookingInclude;
   }
 
   private paginate<T>(items: T[], total: number, query: PaginationDto) {

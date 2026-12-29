@@ -69,6 +69,11 @@ enum PaymentStatus {
   PARTIALLY_REFUNDED
 }
 
+enum PaymentType {
+  BOOKING // The price paid when booking
+  ADDITIONAL // The extra charge, paid online or in cash
+}
+
 enum PaymentTransactionType {
   AUTHORIZE
   CAPTURE
@@ -498,12 +503,17 @@ model Booking {
   customerConsentAt        DateTime?          @map("customer_consent_at")
   priceRevisionRejectedAt  DateTime?          @map("price_revision_rejected_at")
   // OTP Verification — Work Initiation
-  startOtp          String?            @map("start_otp") @db.VarChar(6)
-  startOtpAttempts  Int                @default(0) @map("start_otp_attempts")
+  // Codes are encrypted, see booking-otp.util.ts
+  startOtp            String?          @map("start_otp")
+  startOtpAttempts    Int              @default(0) @map("start_otp_attempts")
+  startOtpExpiresAt   DateTime?        @map("start_otp_expires_at")
+  startOtpResendCount Int              @default(0) @map("start_otp_resend_count")
   workStartedAt     DateTime?          @map("work_started_at")
   // OTP Verification — Completion (gated by customer payment)
-  completionOtp         String?            @map("completion_otp") @db.VarChar(6)
-  completionOtpAttempts Int                @default(0) @map("completion_otp_attempts")
+  completionOtp            String?         @map("completion_otp")
+  completionOtpAttempts    Int             @default(0) @map("completion_otp_attempts")
+  completionOtpExpiresAt   DateTime?       @map("completion_otp_expires_at")
+  completionOtpResendCount Int             @default(0) @map("completion_otp_resend_count")
   // Next-Slot Delay Tracking (Stage 4)
   slotDepartureAt       DateTime?          @map("slot_departure_at")
   isPendingDelay        Boolean            @default(false) @map("is_pending_delay")
@@ -532,7 +542,7 @@ model Booking {
 
   timeline  BookingTimeline[]
   media     BookingMedia[]
-  payment   Payment?
+  payments  Payment[]
   review    Review?
   jobOffers JobOffer[]
 
@@ -587,12 +597,12 @@ model BookingMedia {
 // PAYMENT DOMAIN
 // ============================================================
 
-/// One-to-one with a Booking via Razorpay order.
+/// A booking has one BOOKING payment and at most one ADDITIONAL payment (extra charge).
 /// Tracks high-level payment status.
-/// Unique on bookingId — one payment order per booking.
 model Payment {
   id                String         @id @default(uuid()) @db.Uuid
-  bookingId         String         @unique @map("booking_id") @db.Uuid
+  bookingId         String         @map("booking_id") @db.Uuid
+  type              PaymentType    @default(BOOKING)
   razorpayOrderId   String?        @unique @map("razorpay_order_id")
   razorpayPaymentId String?        @unique @map("razorpay_payment_id")
   razorpaySignature String?        @map("razorpay_signature")
@@ -609,6 +619,7 @@ model Payment {
   booking      Booking              @relation(fields: [bookingId], references: [id])
   transactions PaymentTransaction[]
 
+  @@unique([bookingId, type])
   @@index([status])
   @@map("payments")
 }

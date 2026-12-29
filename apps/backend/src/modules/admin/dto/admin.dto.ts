@@ -21,6 +21,11 @@ import {
 } from 'class-validator';
 
 import { PaginationDto } from '../../../common/dto/pagination.dto';
+import {
+  KYC_DOCUMENT_CONTENT_TYPES,
+  KYC_DOCUMENT_FILE_NAME,
+  KYC_DOCUMENT_TYPE_MESSAGE,
+} from '../../technician/dto/document.dto';
 
 export class CustomerQueryDto extends PaginationDto {
   @ApiPropertyOptional({ example: true })
@@ -135,10 +140,11 @@ export class AdminUploadDocumentDto {
   @ApiProperty({ example: 'aadhaar.jpg' })
   @IsString()
   @MaxLength(255)
+  @Matches(KYC_DOCUMENT_FILE_NAME, { message: KYC_DOCUMENT_TYPE_MESSAGE })
   fileName!: string;
 
-  @ApiProperty({ example: 'image/jpeg' })
-  @IsString()
+  @ApiProperty({ example: 'image/jpeg', enum: KYC_DOCUMENT_CONTENT_TYPES })
+  @IsIn(KYC_DOCUMENT_CONTENT_TYPES, { message: KYC_DOCUMENT_TYPE_MESSAGE })
   contentType!: string;
 
   @ApiPropertyOptional({ example: 1048576, description: 'File size in bytes (max 5MB)' })
@@ -290,10 +296,11 @@ export class CreatePricingRuleDto {
   @Min(0)
   baseFee!: number;
 
-  @ApiProperty({ example: 18, description: 'GST percentage' })
+  @ApiPropertyOptional({ example: 18, description: 'Not used: prices include all taxes' })
+  @IsOptional()
   @IsNumber()
   @Min(0)
-  taxPercent!: number;
+  taxPercent?: number;
 
   @ApiPropertyOptional({ example: 10, description: 'Cancellation fee as % of total amount' })
   @IsOptional()

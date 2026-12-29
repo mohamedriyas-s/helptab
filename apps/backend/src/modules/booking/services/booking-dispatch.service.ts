@@ -1,16 +1,20 @@
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
-import { BookingStatus, NotificationType, VerificationStatus } from '@prisma/client';
+import { BookingStatus, NotificationType, Prisma, VerificationStatus } from '@prisma/client';
 
 import { PrismaService } from '../../../common/database/prisma.service';
 import { NotificationService } from '../../notification/services/notification.service';
 import { JobOfferRepository } from '../../technician/repositories/job-offer.repository';
 import { TrackingGateway } from '../../tracking/tracking.gateway';
+import { slotsOverlap, TECHNICIAN_BUSY_STATUSES } from '../utils/booking-rules.util';
+import { lockScheduleDay } from '../utils/schedule-lock.util';
 import { BookingQueryCacheService } from './booking-query-cache.service';
 
 @Injectable()
 export class BookingDispatchService {
   private readonly logger = new Logger(BookingDispatchService.name);
+  /** Assignments run one after another here, so waiting ones do not use up database connections. */
+  private lastAssignment: Promise<unknown> = Promise.resolve();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -93,110 +97,22 @@ export class BookingDispatchService {
       return;
     }
 
-    const eligibleTechnicians = await this.findEligibleTechniciansForSlot(
-      booking.address.pincode,
-      booking.subServiceId,
-      booking.scheduledDate,
-      booking.scheduledSlot,
-    );
+    const assignment = this.lastAssignment.then(() => this.assignBestTechnician(booking));
+    this.lastAssignment = assignment.catch(() => undefined);
+    const outcome = await assignment;
 
-    if (eligibleTechnicians.length === 0) {
+    if (outcome === 'ALREADY_HANDLED') {
+      return;
+    }
+
+    if (!outcome) {
       this.logger.warn(
         `No eligible technicians found for booking ${bookingId} (pincode: ${booking.address.pincode}, subService: ${booking.subServiceId}, slot: ${booking.scheduledSlot})`,
       );
       await this.alertAdminNoTechnicians(booking);
       return;
     }
-
-    // Rank candidates:
-    // 1. Fewest jobs on scheduledDate (active + completed)
-    // 2. Fewest jobs in the last 7 days
-    // 3. Longest time since last assignment (never-assigned first)
-    // 4. Highest rating
-    const workloadStatuses: BookingStatus[] = [
-      BookingStatus.ASSIGNED,
-      BookingStatus.ACCEPTED,
-      BookingStatus.EN_ROUTE,
-      BookingStatus.ARRIVED,
-      BookingStatus.IN_PROGRESS,
-      BookingStatus.COMPLETED,
-    ];
-    const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
-
-    const scoredTechs = await Promise.all(
-      eligibleTechnicians.map(async (tech) => {
-        const [dailyJobsCount, weeklyJobsCount, lastAssignment] = await Promise.all([
-          this.prisma.booking.count({
-            where: {
-              technicianId: tech.id,
-              scheduledDate: booking.scheduledDate,
-              status: { in: workloadStatuses },
-            },
-          }),
-          this.prisma.booking.count({
-            where: {
-              technicianId: tech.id,
-              createdAt: { gte: sevenDaysAgo },
-              status: { in: workloadStatuses },
-            },
-          }),
-          this.prisma.booking.findFirst({
-            where: {
-              technicianId: tech.id,
-              status: { in: workloadStatuses },
-            },
-            orderBy: { createdAt: 'desc' },
-            select: { createdAt: true },
-          }),
-        ]);
-        return {
-          tech,
-          dailyJobsCount,
-          weeklyJobsCount,
-          lastAssignedAtMs: lastAssignment?.createdAt?.getTime() ?? 0,
-          rating: Number(tech.rating ?? 0),
-        };
-      }),
-    );
-
-    scoredTechs.sort((a, b) => {
-      if (a.dailyJobsCount !== b.dailyJobsCount) {
-        return a.dailyJobsCount - b.dailyJobsCount;
-      }
-      if (a.weeklyJobsCount !== b.weeklyJobsCount) {
-        return a.weeklyJobsCount - b.weeklyJobsCount;
-      }
-      if (a.lastAssignedAtMs !== b.lastAssignedAtMs) {
-        return a.lastAssignedAtMs - b.lastAssignedAtMs;
-      }
-      return b.rating - a.rating;
-    });
-
-    const selected = scoredTechs[0].tech;
-
-    this.logger.log(
-      `Auto-assigning booking ${booking.bookingNumber} directly to technician ${selected.id} (${selected.user?.name ?? 'Unknown'})`,
-    );
-
-    // Direct atomic assignment
-    await this.prisma.$transaction(async (tx) => {
-      await tx.booking.update({
-        where: { id: booking.id },
-        data: {
-          technicianId: selected.id,
-          status: BookingStatus.ASSIGNED,
-        },
-      });
-
-      await tx.bookingTimeline.create({
-        data: {
-          bookingId: booking.id,
-          status: BookingStatus.ASSIGNED,
-          changedByUserId: selected.userId,
-          note: `Automated assignment by system to technician ${selected.user?.name ?? selected.id}`,
-        },
-      });
-    });
+    const selected = outcome;
 
     await this.bookingQueryCacheService?.invalidate();
     if (this.trackingGateway) {
@@ -234,7 +150,7 @@ export class BookingDispatchService {
         .sendPushNotification({
           userId: booking.customer.user.id,
           title: 'Booking Confirmed & Technician Assigned ✅',
-          body: `${techName} (★${techRating}) will arrive on ${scheduledDateStr} (${booking.scheduledSlot}) for your ${booking.subService.name}.${techPhone}`,
+          body: `${techName} (★${techRating}) will arrive on ${scheduledDateStr} (${booking.scheduledSlot}) for your ${booking.subService.name}, booking #${booking.bookingNumber}.${techPhone}`,
           type: NotificationType.BOOKING_UPDATE,
           payload: { bookingId: booking.id, screen: 'booking_detail' },
         })
@@ -245,23 +161,147 @@ export class BookingDispatchService {
   }
 
   /**
+   * Chooses and saves the technician in one step, under a lock for the booked day, so two
+   * bookings paid at the same moment cannot both get the same free technician.
+   */
+  private assignBestTechnician(booking: {
+    id: string;
+    bookingNumber: string;
+    subServiceId: string;
+    scheduledDate: Date;
+    scheduledSlot: string;
+    address: { pincode: string };
+  }) {
+    return this.prisma.$transaction(
+      async (tx) => {
+        await lockScheduleDay(tx, booking.scheduledDate);
+
+        const current = await tx.booking.findUnique({ where: { id: booking.id } });
+        if (
+          !current ||
+          current.technicianId ||
+          (current.status !== BookingStatus.CONFIRMED &&
+            current.status !== BookingStatus.PENDING_PAYMENT)
+        ) {
+          return 'ALREADY_HANDLED' as const;
+        }
+
+        const eligibleTechnicians = await this.findEligibleTechniciansForSlot(
+          tx,
+          booking.address.pincode,
+          booking.subServiceId,
+          booking.scheduledDate,
+          booking.scheduledSlot,
+        );
+
+        if (eligibleTechnicians.length === 0) {
+          return null;
+        }
+
+        // Rank candidates:
+        // 1. Fewest jobs on scheduledDate (active + completed)
+        // 2. Fewest jobs in the last 7 days
+        // 3. Longest time since last assignment (never-assigned first)
+        // 4. Highest rating
+        const workloadStatuses: BookingStatus[] = [
+          BookingStatus.ASSIGNED,
+          BookingStatus.ACCEPTED,
+          BookingStatus.EN_ROUTE,
+          BookingStatus.ARRIVED,
+          BookingStatus.IN_PROGRESS,
+          BookingStatus.COMPLETED,
+        ];
+        const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+
+        const scoredTechs = await Promise.all(
+          eligibleTechnicians.map(async (tech) => {
+            const [dailyJobsCount, weeklyJobsCount, lastAssignment] = await Promise.all([
+              tx.booking.count({
+                where: {
+                  technicianId: tech.id,
+                  scheduledDate: booking.scheduledDate,
+                  status: { in: workloadStatuses },
+                },
+              }),
+              tx.booking.count({
+                where: {
+                  technicianId: tech.id,
+                  createdAt: { gte: sevenDaysAgo },
+                  status: { in: workloadStatuses },
+                },
+              }),
+              tx.booking.findFirst({
+                where: {
+                  technicianId: tech.id,
+                  status: { in: workloadStatuses },
+                },
+                orderBy: { createdAt: 'desc' },
+                select: { createdAt: true },
+              }),
+            ]);
+            return {
+              tech,
+              dailyJobsCount,
+              weeklyJobsCount,
+              lastAssignedAtMs: lastAssignment?.createdAt?.getTime() ?? 0,
+              rating: Number(tech.rating ?? 0),
+            };
+          }),
+        );
+
+        scoredTechs.sort((a, b) => {
+          if (a.dailyJobsCount !== b.dailyJobsCount) {
+            return a.dailyJobsCount - b.dailyJobsCount;
+          }
+          if (a.weeklyJobsCount !== b.weeklyJobsCount) {
+            return a.weeklyJobsCount - b.weeklyJobsCount;
+          }
+          if (a.lastAssignedAtMs !== b.lastAssignedAtMs) {
+            return a.lastAssignedAtMs - b.lastAssignedAtMs;
+          }
+          return b.rating - a.rating;
+        });
+
+        const selected = scoredTechs[0].tech;
+
+        this.logger.log(
+          `Auto-assigning booking ${booking.bookingNumber} directly to technician ${selected.id} (${selected.user?.name ?? 'Unknown'})`,
+        );
+
+        await tx.booking.update({
+          where: { id: booking.id },
+          data: {
+            technicianId: selected.id,
+            status: BookingStatus.ASSIGNED,
+          },
+        });
+
+        await tx.bookingTimeline.create({
+          data: {
+            bookingId: booking.id,
+            status: BookingStatus.ASSIGNED,
+            changedByUserId: selected.userId,
+            note: `Automated assignment by system to technician ${selected.user?.name ?? selected.id}`,
+          },
+        });
+
+        return selected;
+      },
+      { maxWait: 15_000, timeout: 30_000 },
+    );
+  }
+
+  /**
    * Slot-aware matching query for automated assignment.
    */
   private async findEligibleTechniciansForSlot(
+    tx: Prisma.TransactionClient,
     pincode: string,
     subServiceId: string,
     scheduledDate: Date,
     scheduledSlot: string,
   ) {
-    const activeJobStatuses: BookingStatus[] = [
-      BookingStatus.ASSIGNED,
-      BookingStatus.ACCEPTED,
-      BookingStatus.EN_ROUTE,
-      BookingStatus.ARRIVED,
-      BookingStatus.IN_PROGRESS,
-    ];
-
-    return this.prisma.technician.findMany({
+    const technicians = await tx.technician.findMany({
       where: {
         verificationStatus: VerificationStatus.VERIFIED,
         isAvailable: true,
@@ -277,22 +317,23 @@ export class BookingDispatchService {
         specializations: {
           some: { subServiceId },
         },
-        // Must not already be booked for this scheduledDate & scheduledSlot
-        bookings: {
-          none: {
-            scheduledDate,
-            scheduledSlot,
-            status: { in: activeJobStatuses },
-          },
-        },
       },
       include: {
         user: {
           select: { id: true, name: true, phone: true, email: true },
         },
+        bookings: {
+          where: { scheduledDate, status: { in: TECHNICIAN_BUSY_STATUSES } },
+          select: { scheduledSlot: true },
+        },
       },
       orderBy: [{ rating: 'desc' }, { lastLocationAt: 'desc' }],
     });
+
+    // Must not have another job that overlaps this slot
+    return technicians.filter(
+      (tech) => !tech.bookings?.some((job) => slotsOverlap(job.scheduledSlot, scheduledSlot)),
+    );
   }
 
   /**

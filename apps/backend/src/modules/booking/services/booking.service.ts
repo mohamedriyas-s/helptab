@@ -8,7 +8,7 @@ import {
   NotFoundException,
   Optional,
 } from '@nestjs/common';
-import { BookingStatus, NotificationType, Role } from '@prisma/client';
+import { BookingStatus, NotificationType, PaymentStatus, Role } from '@prisma/client';
 
 import { PrismaService } from '../../../common/database/prisma.service';
 import { PaginationDto } from '../../../common/dto/pagination.dto';
@@ -35,6 +35,14 @@ import {
   UpdateIssueDto,
 } from '../dto';
 import { BookingRepository } from '../repositories/booking.repository';
+import { MAX_OTP_RESENDS } from '../utils/booking-otp.util';
+import {
+  extraChargeOwed,
+  formatRupees,
+  slotsOverlap,
+  TECHNICIAN_BUSY_STATUSES,
+} from '../utils/booking-rules.util';
+import { lockScheduleDay } from '../utils/schedule-lock.util';
 import { BookingLockService } from './booking-lock.service';
 import { BookingQueryCacheService } from './booking-query-cache.service';
 
@@ -303,13 +311,26 @@ export class BookingService {
 
     const reassignableStatuses: BookingStatus[] = [
       BookingStatus.CONFIRMED,
-      BookingStatus.PENDING_PAYMENT,
       BookingStatus.ASSIGNED,
       BookingStatus.ACCEPTED,
       BookingStatus.EN_ROUTE,
       BookingStatus.ARRIVED,
       BookingStatus.IN_PROGRESS,
     ];
+
+    // Bookings made by an admin are not paid online, so they have no payment to check
+    const isUnpaid =
+      booking.status === BookingStatus.PENDING_PAYMENT ||
+      (!booking.technicianId &&
+        booking.createdBy === booking.customer?.userId &&
+        booking.payment?.status !== PaymentStatus.CAPTURED);
+
+    if (isUnpaid) {
+      throw new BadRequestException({
+        message: 'This booking is not paid yet. A technician can be assigned after the payment.',
+        errorCode: ErrorCodes.BOOKING_INVALID_STATUS,
+      });
+    }
 
     if (!reassignableStatuses.includes(booking.status)) {
       throw new BadRequestException({
@@ -337,11 +358,37 @@ export class BookingService {
       });
     }
 
+    if (tech.verificationStatus !== 'VERIFIED') {
+      throw new BadRequestException({
+        message: 'This technician is not approved yet and cannot be given jobs',
+        errorCode: ErrorCodes.VALIDATION_ERROR,
+      });
+    }
+
     const previousTechnicianId = booking.technicianId;
     const isReassignment = Boolean(previousTechnicianId);
     const trimmedReason = reason?.trim();
 
     const updated = await this.bookingRepository.transaction(async (tx) => {
+      await lockScheduleDay(tx, booking.scheduledDate);
+      const sameDayJobs = await tx.booking.findMany({
+        where: {
+          technicianId,
+          scheduledDate: booking.scheduledDate,
+          status: { in: TECHNICIAN_BUSY_STATUSES },
+        },
+        select: { bookingNumber: true, scheduledSlot: true },
+      });
+      const clash = sameDayJobs.find((job) =>
+        slotsOverlap(job.scheduledSlot, booking.scheduledSlot),
+      );
+      if (clash) {
+        throw new ConflictException({
+          message: `This technician already has booking ${clash.bookingNumber} at this time`,
+          errorCode: ErrorCodes.BOOKING_SLOT_UNAVAILABLE,
+        });
+      }
+
       const assigned = await this.bookingRepository.assignTechnician(
         tx,
         bookingId,
@@ -532,9 +579,12 @@ export class BookingService {
       });
     }
 
-    if (booking.status !== BookingStatus.COMPLETED) {
+    if (
+      booking.status !== BookingStatus.COMPLETED &&
+      booking.status !== BookingStatus.PENDING_COLLECTION
+    ) {
       throw new BadRequestException({
-        message: 'Reviews can only be submitted for completed bookings',
+        message: 'Reviews can only be submitted after the service is done',
         errorCode: ErrorCodes.BOOKING_INVALID_STATUS,
       });
     }
@@ -686,7 +736,7 @@ export class BookingService {
         });
         if (cust?.user?.id) {
           const pushBody = trimmedDesc
-            ? `Technician requested ₹${fmtAmt(additionalAmount)} extra for "${trimmedDesc}". Please review and approve.`
+            ? `Technician requested ₹${fmtAmt(additionalAmount)} extra for "${trimmedDesc}" on booking #${booking.bookingNumber}. Please review and approve.`
             : `Technician requested ₹${fmtAmt(additionalAmount)} additional charge for booking #${booking.bookingNumber}. Please review and approve.`;
 
           await this.notificationService.sendPushNotification({
@@ -885,12 +935,12 @@ export class BookingService {
       });
     }
 
-    if (
-      booking.status !== BookingStatus.IN_PROGRESS &&
-      booking.status !== BookingStatus.PRICE_REVISION_PENDING
-    ) {
+    if (booking.status !== BookingStatus.IN_PROGRESS) {
       throw new BadRequestException({
-        message: 'Job must be in progress to finalize amount',
+        message:
+          booking.status === BookingStatus.PRICE_REVISION_PENDING
+            ? 'The customer has not answered the additional charge request yet'
+            : 'Job must be in progress to finalize amount',
         errorCode: ErrorCodes.BOOKING_INVALID_STATUS,
       });
     }
@@ -946,8 +996,8 @@ export class BookingService {
           userId: customerUserId,
           title: isCashOrZero ? 'Job Finished - Verification Ready' : 'Final Bill Ready 💳',
           body: isCashOrZero
-            ? `Technician has finished the service. Your completion OTP is ready. Share it once you are satisfied.`
-            : `Technician has finalized the bill (Extra: ₹${Number.isInteger(Number(dto.finalAdditionalAmount)) ? Number(dto.finalAdditionalAmount).toFixed(0) : Number(dto.finalAdditionalAmount).toFixed(2)}). Pay to receive your completion OTP.`,
+            ? `Technician has finished the service for booking #${booking.bookingNumber}. Your completion OTP is ready. Share it once you are satisfied.`
+            : `Technician has finalized the bill for booking #${booking.bookingNumber} (Extra: ₹${Number.isInteger(Number(dto.finalAdditionalAmount)) ? Number(dto.finalAdditionalAmount).toFixed(0) : Number(dto.finalAdditionalAmount).toFixed(2)}). Pay to receive your completion OTP.`,
           type: NotificationType.BOOKING_UPDATE,
           payload: {
             bookingId: booking.id,
@@ -965,7 +1015,61 @@ export class BookingService {
     return updated;
   }
 
-  async payExtraCharge(user: AuthenticatedUser, bookingId: string) {
+  /** The technician received the unpaid extra charge in cash. */
+  async collectCash(user: AuthenticatedUser, bookingId: string) {
+    const { booking, owed } = await this.requireJobWithUnpaidCharge(user, bookingId);
+
+    const updated = await this.bookingRepository.transaction(async (tx) => {
+      const paid = await this.bookingRepository.collectExtraChargeCash(tx, bookingId, {
+        amount: owed,
+        completionOtp: generateOtp(4),
+        scheduledDate: booking.scheduledDate,
+        actorUserId: user.userId,
+      });
+
+      if (!paid) {
+        throw new ConflictException({
+          message: 'The customer has already paid the additional charge',
+          errorCode: ErrorCodes.BOOKING_INVALID_STATUS,
+        });
+      }
+
+      await this.bookingRepository.createTimelineEntry(tx, {
+        bookingId,
+        status: booking.status,
+        changedByUserId: user.userId,
+        note: `Additional charge of ₹${formatRupees(owed)} received in cash by technician.`,
+      });
+
+      return paid;
+    });
+
+    await this.publishStatus(bookingId, booking.status);
+    await this.notify(booking.customer?.userId, {
+      title: 'Cash Payment Received ✅',
+      body: `Your technician received ₹${formatRupees(owed)} in cash for booking #${booking.bookingNumber}. Share your completion OTP to close the job.`,
+      payload: { bookingId, screen: 'booking_detail', subType: 'EXTRA_CHARGE_PAID' },
+    });
+
+    return updated;
+  }
+
+  /** Reminds the customer to pay the extra charge online. */
+  async requestExtraPayment(user: AuthenticatedUser, bookingId: string) {
+    const { booking, owed } = await this.requireJobWithUnpaidCharge(user, bookingId);
+    const reason = booking.priceRevisionNote || booking.priceRevisionDescription;
+
+    await this.notify(booking.customer?.userId, {
+      title: 'Payment Requested 💳',
+      body: `Please pay ₹${formatRupees(owed)} for booking #${booking.bookingNumber}${reason ? ` (${reason})` : ''}. Open the booking to pay online.`,
+      payload: { bookingId, screen: 'booking_detail', subType: 'EXTRA_CHARGE_REQUESTED' },
+    });
+
+    return { message: 'Payment request sent to the customer', amount: owed };
+  }
+
+  /** The customer asks for a new start or completion code; the old one stops working. */
+  async renewOtp(user: AuthenticatedUser, bookingId: string) {
     const customer = await this.validateCustomer(user);
     const booking = await this.bookingRepository.findById(bookingId);
 
@@ -976,70 +1080,48 @@ export class BookingService {
       });
     }
 
-    if (
-      booking.status !== BookingStatus.AWAITING_COMPLETION_VERIFICATION &&
-      booking.status !== BookingStatus.PENDING_COLLECTION
-    ) {
+    const startStatuses: BookingStatus[] = [
+      BookingStatus.CONFIRMED,
+      BookingStatus.ASSIGNED,
+      BookingStatus.ACCEPTED,
+      BookingStatus.EN_ROUTE,
+      BookingStatus.ARRIVED,
+    ];
+    const completionStatuses: BookingStatus[] = [
+      BookingStatus.AWAITING_COMPLETION_VERIFICATION,
+      BookingStatus.PENDING_COLLECTION,
+    ];
+    const isStart = startStatuses.includes(booking.status);
+
+    if (!isStart && !completionStatuses.includes(booking.status)) {
       throw new BadRequestException({
-        message: 'Booking is not awaiting payment verification',
+        message: 'This booking does not need a code now',
         errorCode: ErrorCodes.BOOKING_INVALID_STATUS,
       });
     }
 
-    if (booking.extraChargePaidAt) {
-      return booking;
+    if (!isStart && extraChargeOwed(booking) > 0) {
+      throw new BadRequestException({
+        message: 'Please pay the additional charge first',
+        errorCode: ErrorCodes.BOOKING_INVALID_STATUS,
+      });
     }
 
-    const updated = await this.bookingRepository.transaction(async (tx) => {
-      const b = await tx.booking.update({
-        where: { id: bookingId },
-        data: {
-          extraChargePaidAt: new Date(),
-          updatedBy: user.userId,
-        },
+    const resends = isStart ? booking.startOtpResendCount : booking.completionOtpResendCount;
+    if (resends >= MAX_OTP_RESENDS) {
+      throw new ForbiddenException({
+        message: 'You have asked for too many new codes. Please contact support.',
+        errorCode: ErrorCodes.BOOKING_OTP_MAX_ATTEMPTS,
       });
+    }
 
-      await this.bookingRepository.createTimelineEntry(tx, {
-        bookingId,
-        status: booking.status,
-        changedByUserId: user.userId,
-        note: `Additional charge of ₹${Number.isInteger(Number(booking.finalAdditionalAmount ?? 0)) ? Number(booking.finalAdditionalAmount ?? 0).toFixed(0) : Number(booking.finalAdditionalAmount ?? 0).toFixed(2)} paid online by customer. Completion OTP unlocked.`,
-      });
-
-      return b;
-    });
-
+    const updated = await this.bookingRepository.renewOtp(
+      bookingId,
+      isStart ? 'start' : 'completion',
+      generateOtp(4),
+      booking.scheduledDate,
+    );
     await this.bookingQueryCacheService.invalidate();
-
-    if (this.trackingGateway) {
-      try {
-        this.trackingGateway.broadcastStatusUpdate(bookingId, booking.status);
-      } catch (err: any) {
-        this.logger.warn(`WS broadcast failed for booking ${bookingId}: ${err?.message}`);
-      }
-    }
-
-    const techUserId = booking.technician?.userId;
-    if (techUserId && this.notificationService) {
-      try {
-        await this.notificationService.sendPushNotification({
-          userId: techUserId,
-          title: 'Payment Received ✅',
-          body: `Customer paid the additional charge of ₹${Number.isInteger(Number(booking.finalAdditionalAmount ?? 0)) ? Number(booking.finalAdditionalAmount ?? 0).toFixed(0) : Number(booking.finalAdditionalAmount ?? 0).toFixed(2)}. Please request the Completion OTP from customer.`,
-          type: NotificationType.BOOKING_UPDATE,
-          payload: {
-            bookingId: booking.id,
-            screen: 'job_detail',
-            subType: 'EXTRA_CHARGE_PAID',
-          },
-        });
-      } catch (err: unknown) {
-        this.logger.error(
-          `Failed to notify technician for extra charge payment: ${(err as Error)?.message ?? String(err)}`,
-        );
-      }
-    }
-
     return updated;
   }
 
@@ -1068,6 +1150,14 @@ export class BookingService {
       });
     }
 
+    const owed = extraChargeOwed(booking);
+    if (owed === 0) {
+      throw new BadRequestException({
+        message: 'Nothing is left to pay. Please enter the completion OTP to close the job.',
+        errorCode: ErrorCodes.BOOKING_INVALID_STATUS,
+      });
+    }
+
     const updated = await this.bookingRepository.transaction(async (tx) => {
       const b = await tx.booking.update({
         where: { id: bookingId },
@@ -1089,17 +1179,75 @@ export class BookingService {
       return b;
     });
 
-    await this.bookingQueryCacheService.invalidate();
-
-    if (this.trackingGateway) {
-      try {
-        this.trackingGateway.broadcastStatusUpdate(bookingId, BookingStatus.PENDING_COLLECTION);
-      } catch (err: any) {
-        this.logger.warn(`WS broadcast failed for booking ${bookingId}: ${err?.message}`);
-      }
-    }
+    await this.publishStatus(bookingId, BookingStatus.PENDING_COLLECTION);
+    await this.notify(booking.customer?.userId, {
+      title: 'Payment Pending',
+      body: `₹${formatRupees(owed)} is still to be paid for booking #${booking.bookingNumber}. Pay in the app to get your completion OTP.`,
+      payload: { bookingId, screen: 'booking_detail', subType: 'PENDING_COLLECTION' },
+    });
+    await this.notify(booking.technician?.userId, {
+      title: 'Payment Pending',
+      body: `₹${formatRupees(owed)} is still to be collected for booking #${booking.bookingNumber}. The job stays open until it is paid.`,
+      payload: { bookingId, screen: 'job_detail', subType: 'PENDING_COLLECTION' },
+    });
 
     return updated;
+  }
+
+  private async requireJobWithUnpaidCharge(user: AuthenticatedUser, bookingId: string) {
+    const technicianId = await this.resolveLinkedTechnicianId(user);
+    const booking = await this.bookingRepository.findById(bookingId);
+
+    if (!booking || booking.technicianId !== technicianId) {
+      throw new NotFoundException({
+        message: 'Job not found',
+        errorCode: ErrorCodes.BOOKING_NOT_FOUND,
+      });
+    }
+
+    const owed = extraChargeOwed(booking);
+    if (
+      owed === 0 ||
+      (booking.status !== BookingStatus.AWAITING_COMPLETION_VERIFICATION &&
+        booking.status !== BookingStatus.PENDING_COLLECTION)
+    ) {
+      throw new BadRequestException({
+        message: 'No additional charge is waiting to be paid for this job',
+        errorCode: ErrorCodes.BOOKING_INVALID_STATUS,
+      });
+    }
+
+    return { booking, owed };
+  }
+
+  private async publishStatus(bookingId: string, status: BookingStatus) {
+    await this.bookingQueryCacheService.invalidate();
+    try {
+      this.trackingGateway?.broadcastStatusUpdate(bookingId, status);
+    } catch (err: unknown) {
+      this.logger.warn(
+        `WS broadcast failed for booking ${bookingId}: ${(err as Error)?.message ?? String(err)}`,
+      );
+    }
+  }
+
+  /** Sends a booking notice. A failure is logged and never breaks the action itself. */
+  private async notify(
+    userId: string | undefined,
+    message: { title: string; body: string; payload: Record<string, unknown> },
+  ) {
+    if (!userId) return;
+    try {
+      await this.notificationService?.sendPushNotification({
+        userId,
+        type: NotificationType.BOOKING_UPDATE,
+        ...message,
+      });
+    } catch (err: unknown) {
+      this.logger.error(
+        `Failed to notify user ${userId}: ${(err as Error)?.message ?? String(err)}`,
+      );
+    }
   }
 
   /** Resolve the technician profile ID for a technician-role user. */
@@ -1200,8 +1348,14 @@ export class BookingService {
       },
     });
 
+    // With a date and slot, the slot must also still be free
+    const isSlotFree =
+      count > 0 && query.date && query.slot
+        ? (await this.getAvailableSlots({ ...query, date: query.date })).includes(query.slot)
+        : count > 0;
+
     return {
-      available: count > 0,
+      available: isSlotFree,
       count,
     };
   }
@@ -1252,17 +1406,7 @@ export class BookingService {
         OR: [
           {
             technicianId: { in: techIds },
-            status: {
-              in: [
-                BookingStatus.PENDING_PAYMENT,
-                BookingStatus.CONFIRMED,
-                BookingStatus.ASSIGNED,
-                BookingStatus.ACCEPTED,
-                BookingStatus.EN_ROUTE,
-                BookingStatus.ARRIVED,
-                BookingStatus.IN_PROGRESS,
-              ],
-            },
+            status: { in: TECHNICIAN_BUSY_STATUSES },
           },
           {
             subServiceId: query.subServiceId,
@@ -1312,7 +1456,12 @@ export class BookingService {
       }
 
       // Count technicians committed to this slot
-      const bookedCount = bookedJobs.filter((b) => b.scheduledSlot === slot).length;
+      const jobsInSlot = bookedJobs.filter((b) => slotsOverlap(b.scheduledSlot, slot));
+      const busyTechnicians = new Set(
+        jobsInSlot.filter((b) => b.technicianId).map((b) => b.technicianId),
+      ).size;
+      const unassignedCount = jobsInSlot.filter((b) => !b.technicianId).length;
+      const bookedCount = busyTechnicians + unassignedCount;
       // Count active unexpired drafts currently holding this slot
       const heldDraftCount = activeDrafts.filter((d) => d.scheduledSlot === slot).length;
 
@@ -1380,10 +1529,15 @@ export class BookingService {
     }
 
     // 2. Check if the system has capacity
-    const capacity = await this.bookingRepository.countServiceCapacity(serviceAreaId, subServiceId);
+    const capacity = await this.bookingRepository.countServiceCapacity(
+      serviceAreaId,
+      subServiceId,
+      scheduledDate,
+      scheduledSlot,
+    );
     if (capacity === 0) {
       throw new ConflictException({
-        message: 'No technicians are available in your area for this service',
+        message: 'No technicians are available in your area at this time',
         errorCode: ErrorCodes.BOOKING_SLOT_UNAVAILABLE,
       });
     }

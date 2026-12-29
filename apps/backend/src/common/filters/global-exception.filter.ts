@@ -1,4 +1,4 @@
-import { type ErrorCode,ErrorCodes } from '@fixhub/shared';
+import { type ErrorCode, ErrorCodes } from '@fixhub/shared';
 import {
   ArgumentsHost,
   Catch,
@@ -41,14 +41,12 @@ export class GlobalExceptionFilter implements ExceptionFilter {
           errors = this.formatValidationErrors(responseObj.message as string[]);
         }
       }
-    } else if (exception instanceof Error) {
-      message = exception.message;
     }
 
-    // Log the error
+    // Unexpected errors can hold file paths or database details: log them, never send them
     if (status >= 500) {
       this.logger.error(
-        `${request.method} ${request.url} - ${status} - ${message}`,
+        `${request.method} ${request.url} - ${status} - ${exception instanceof Error ? exception.message : message}`,
         exception instanceof Error ? exception.stack : undefined,
       );
     } else {

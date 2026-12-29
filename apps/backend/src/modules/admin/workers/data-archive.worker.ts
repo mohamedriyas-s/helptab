@@ -32,7 +32,7 @@ export class DataArchiveWorker extends WorkerHost {
       },
       include: {
         timeline: true,
-        payment: true,
+        payments: true,
         jobOffers: true,
         review: true,
       },
@@ -76,7 +76,7 @@ export class DataArchiveWorker extends WorkerHost {
             originalUpdatedAt: booking.updatedAt,
             payload: {
               timeline: booking.timeline,
-              payment: booking.payment,
+              payments: booking.payments,
               jobOffers: booking.jobOffers,
               review: booking.review,
             } as any,

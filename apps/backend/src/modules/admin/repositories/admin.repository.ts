@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { DocumentType, Prisma, Role, VerificationStatus } from '@prisma/client';
 
 import { PrismaService } from '../../../common/database/prisma.service';
+import { withPayments } from '../../booking/utils/booking-rules.util';
 import { CustomerQueryDto, PaymentQueryDto, TechnicianQueryDto } from '../dto/admin.dto';
 
 @Injectable()
@@ -591,7 +592,7 @@ export class AdminRepository {
   }
 
   async getBookingDetails(id: string) {
-    return this.prisma.booking.findUnique({
+    const booking = await this.prisma.booking.findUnique({
       where: { id },
       include: {
         customer: { include: { user: true } },
@@ -599,9 +600,10 @@ export class AdminRepository {
         subService: { include: { category: true } },
         address: true,
         timeline: { orderBy: { createdAt: 'desc' } },
-        payment: true,
+        payments: true,
       },
     });
+    return booking && withPayments(booking);
   }
 
   async createAdminBooking(dto: {
@@ -684,7 +686,7 @@ export class AdminRepository {
       categoryId?: string;
       label: string;
       baseFee: number;
-      taxPercent: number;
+      taxPercent?: number;
       cancellationFeePercent?: number;
       cancellationWindowMins?: number;
     },
